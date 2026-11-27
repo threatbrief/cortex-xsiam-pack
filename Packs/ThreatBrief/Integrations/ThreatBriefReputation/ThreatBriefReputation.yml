@@ -1,0 +1,438 @@
+category: Data Enrichment & Threat Intelligence
+commonfields:
+  id: ThreatBriefReputation
+  version: -1
+provider: Threat Brief
+configuration:
+- additionalinfo: Reliability of the source providing the intelligence data.
+  defaultvalue: C - Fairly reliable
+  display: Source Reliability
+  name: integrationReliability
+  options:
+  - A+ - 3rd party enrichment
+  - A - Completely reliable
+  - B - Usually reliable
+  - C - Fairly reliable
+  - D - Not usually reliable
+  - E - Unreliable
+  - F - Reliability cannot be judged
+  required: true
+  type: 15
+description: Threat Brief reputation for the ip, domain, url, file, email and cve commands, answered from the Threat Brief indicators of the Threat Intel Management. Nothing leaves the tenant.
+display: Threat Brief Reputation
+name: ThreatBriefReputation
+script:
+  commands:
+  - name: ip
+    description: Checks the reputation of ip against the active Threat Brief indicators of the Threat Intel Management (local lookup, nothing is sent outside the tenant).
+    arguments:
+    - name: ip
+      description: IP addresses to check.
+      default: true
+      isArray: true
+      required: true
+    outputs:
+    - contextPath: ThreatBrief.Indicator.Value
+      description: The indicator value.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Type
+      description: The indicator type.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Found
+      description: Whether the indicator is an active Threat Brief indicator.
+      type: Boolean
+    - contextPath: ThreatBrief.Indicator.Action
+      description: 'Threat Brief action: block, hunt or info.'
+      type: String
+    - contextPath: ThreatBrief.Indicator.Score
+      description: DBot score derived from the action.
+      type: Number
+    - contextPath: ThreatBrief.Indicator.Description
+      description: Threat Brief context of the indicator.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Context
+      description: Campaigns, actors and malware.
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.Sources
+      description: Source articles (Name, URL).
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.FirstSeen
+      description: First seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.LastSeen
+      description: Last seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.TLP
+      description: Traffic Light Protocol.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Expiration
+      description: Expiration in the TIM.
+      type: Date
+    - contextPath: IP.Address
+      description: The IP address.
+      type: String
+    - contextPath: DBotScore.Indicator
+      description: The indicator that was tested.
+      type: String
+    - contextPath: DBotScore.Type
+      description: The indicator type.
+      type: String
+    - contextPath: DBotScore.Vendor
+      description: The vendor used to calculate the score.
+      type: String
+    - contextPath: DBotScore.Score
+      description: The actual score.
+      type: Number
+    - contextPath: DBotScore.Reliability
+      description: Reliability of the source providing the intelligence data.
+      type: String
+    - contextPath: IP.Malicious.Vendor
+      description: The vendor reporting the indicator as malicious.
+      type: String
+  - name: domain
+    description: Checks the reputation of domain against the active Threat Brief indicators of the Threat Intel Management (local lookup, nothing is sent outside the tenant).
+    arguments:
+    - name: domain
+      description: Domains to check.
+      default: true
+      isArray: true
+      required: true
+    outputs:
+    - contextPath: ThreatBrief.Indicator.Value
+      description: The indicator value.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Type
+      description: The indicator type.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Found
+      description: Whether the indicator is an active Threat Brief indicator.
+      type: Boolean
+    - contextPath: ThreatBrief.Indicator.Action
+      description: 'Threat Brief action: block, hunt or info.'
+      type: String
+    - contextPath: ThreatBrief.Indicator.Score
+      description: DBot score derived from the action.
+      type: Number
+    - contextPath: ThreatBrief.Indicator.Description
+      description: Threat Brief context of the indicator.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Context
+      description: Campaigns, actors and malware.
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.Sources
+      description: Source articles (Name, URL).
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.FirstSeen
+      description: First seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.LastSeen
+      description: Last seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.TLP
+      description: Traffic Light Protocol.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Expiration
+      description: Expiration in the TIM.
+      type: Date
+    - contextPath: Domain.Name
+      description: The domain name.
+      type: String
+    - contextPath: DBotScore.Indicator
+      description: The indicator that was tested.
+      type: String
+    - contextPath: DBotScore.Type
+      description: The indicator type.
+      type: String
+    - contextPath: DBotScore.Vendor
+      description: The vendor used to calculate the score.
+      type: String
+    - contextPath: DBotScore.Score
+      description: The actual score.
+      type: Number
+    - contextPath: DBotScore.Reliability
+      description: Reliability of the source providing the intelligence data.
+      type: String
+    - contextPath: Domain.Malicious.Vendor
+      description: The vendor reporting the indicator as malicious.
+      type: String
+  - name: url
+    description: Checks the reputation of url against the active Threat Brief indicators of the Threat Intel Management (local lookup, nothing is sent outside the tenant).
+    arguments:
+    - name: url
+      description: URLs to check.
+      default: true
+      isArray: true
+      required: true
+    outputs:
+    - contextPath: ThreatBrief.Indicator.Value
+      description: The indicator value.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Type
+      description: The indicator type.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Found
+      description: Whether the indicator is an active Threat Brief indicator.
+      type: Boolean
+    - contextPath: ThreatBrief.Indicator.Action
+      description: 'Threat Brief action: block, hunt or info.'
+      type: String
+    - contextPath: ThreatBrief.Indicator.Score
+      description: DBot score derived from the action.
+      type: Number
+    - contextPath: ThreatBrief.Indicator.Description
+      description: Threat Brief context of the indicator.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Context
+      description: Campaigns, actors and malware.
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.Sources
+      description: Source articles (Name, URL).
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.FirstSeen
+      description: First seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.LastSeen
+      description: Last seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.TLP
+      description: Traffic Light Protocol.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Expiration
+      description: Expiration in the TIM.
+      type: Date
+    - contextPath: URL.Data
+      description: The URL.
+      type: String
+    - contextPath: DBotScore.Indicator
+      description: The indicator that was tested.
+      type: String
+    - contextPath: DBotScore.Type
+      description: The indicator type.
+      type: String
+    - contextPath: DBotScore.Vendor
+      description: The vendor used to calculate the score.
+      type: String
+    - contextPath: DBotScore.Score
+      description: The actual score.
+      type: Number
+    - contextPath: DBotScore.Reliability
+      description: Reliability of the source providing the intelligence data.
+      type: String
+    - contextPath: URL.Malicious.Vendor
+      description: The vendor reporting the indicator as malicious.
+      type: String
+  - name: file
+    description: Checks the reputation of file against the active Threat Brief indicators of the Threat Intel Management (local lookup, nothing is sent outside the tenant).
+    arguments:
+    - name: file
+      description: File hashes (MD5, SHA1, SHA256) to check.
+      default: true
+      isArray: true
+      required: true
+    outputs:
+    - contextPath: ThreatBrief.Indicator.Value
+      description: The indicator value.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Type
+      description: The indicator type.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Found
+      description: Whether the indicator is an active Threat Brief indicator.
+      type: Boolean
+    - contextPath: ThreatBrief.Indicator.Action
+      description: 'Threat Brief action: block, hunt or info.'
+      type: String
+    - contextPath: ThreatBrief.Indicator.Score
+      description: DBot score derived from the action.
+      type: Number
+    - contextPath: ThreatBrief.Indicator.Description
+      description: Threat Brief context of the indicator.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Context
+      description: Campaigns, actors and malware.
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.Sources
+      description: Source articles (Name, URL).
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.FirstSeen
+      description: First seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.LastSeen
+      description: Last seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.TLP
+      description: Traffic Light Protocol.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Expiration
+      description: Expiration in the TIM.
+      type: Date
+    - contextPath: File.MD5
+      description: The MD5 hash.
+      type: String
+    - contextPath: File.SHA1
+      description: The SHA1 hash.
+      type: String
+    - contextPath: File.SHA256
+      description: The SHA256 hash.
+      type: String
+    - contextPath: DBotScore.Indicator
+      description: The indicator that was tested.
+      type: String
+    - contextPath: DBotScore.Type
+      description: The indicator type.
+      type: String
+    - contextPath: DBotScore.Vendor
+      description: The vendor used to calculate the score.
+      type: String
+    - contextPath: DBotScore.Score
+      description: The actual score.
+      type: Number
+    - contextPath: DBotScore.Reliability
+      description: Reliability of the source providing the intelligence data.
+      type: String
+    - contextPath: File.Malicious.Vendor
+      description: The vendor reporting the indicator as malicious.
+      type: String
+  - name: email
+    description: Checks the reputation of email against the active Threat Brief indicators of the Threat Intel Management (local lookup, nothing is sent outside the tenant).
+    arguments:
+    - name: email
+      description: Email addresses to check.
+      default: true
+      isArray: true
+      required: true
+    outputs:
+    - contextPath: ThreatBrief.Indicator.Value
+      description: The indicator value.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Type
+      description: The indicator type.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Found
+      description: Whether the indicator is an active Threat Brief indicator.
+      type: Boolean
+    - contextPath: ThreatBrief.Indicator.Action
+      description: 'Threat Brief action: block, hunt or info.'
+      type: String
+    - contextPath: ThreatBrief.Indicator.Score
+      description: DBot score derived from the action.
+      type: Number
+    - contextPath: ThreatBrief.Indicator.Description
+      description: Threat Brief context of the indicator.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Context
+      description: Campaigns, actors and malware.
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.Sources
+      description: Source articles (Name, URL).
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.FirstSeen
+      description: First seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.LastSeen
+      description: Last seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.TLP
+      description: Traffic Light Protocol.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Expiration
+      description: Expiration in the TIM.
+      type: Date
+    - contextPath: Email.Address
+      description: The email address.
+      type: String
+    - contextPath: DBotScore.Indicator
+      description: The indicator that was tested.
+      type: String
+    - contextPath: DBotScore.Type
+      description: The indicator type.
+      type: String
+    - contextPath: DBotScore.Vendor
+      description: The vendor used to calculate the score.
+      type: String
+    - contextPath: DBotScore.Score
+      description: The actual score.
+      type: Number
+    - contextPath: DBotScore.Reliability
+      description: Reliability of the source providing the intelligence data.
+      type: String
+    - contextPath: Email.Malicious.Vendor
+      description: The vendor reporting the indicator as malicious.
+      type: String
+  - name: cve
+    description: Checks the reputation of CVEs against the active Threat Brief indicators of the Threat Intel Management (local lookup, nothing is sent outside the tenant).
+    arguments:
+    - name: cve
+      description: CVE IDs to check.
+      default: true
+      isArray: true
+      required: true
+    outputs:
+    - contextPath: ThreatBrief.Indicator.Value
+      description: The indicator value.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Type
+      description: The indicator type.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Found
+      description: Whether the indicator is an active Threat Brief indicator.
+      type: Boolean
+    - contextPath: ThreatBrief.Indicator.Action
+      description: 'Threat Brief action: block, hunt or info.'
+      type: String
+    - contextPath: ThreatBrief.Indicator.Score
+      description: DBot score derived from the action.
+      type: Number
+    - contextPath: ThreatBrief.Indicator.Description
+      description: Threat Brief context of the indicator.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Context
+      description: Campaigns, actors and malware.
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.Sources
+      description: Source articles (Name, URL).
+      type: Unknown
+    - contextPath: ThreatBrief.Indicator.FirstSeen
+      description: First seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.LastSeen
+      description: Last seen by Threat Brief.
+      type: Date
+    - contextPath: ThreatBrief.Indicator.TLP
+      description: Traffic Light Protocol.
+      type: String
+    - contextPath: ThreatBrief.Indicator.Expiration
+      description: Expiration in the TIM.
+      type: Date
+    - contextPath: CVE.ID
+      description: The CVE ID.
+      type: String
+    - contextPath: CVE.Description
+      description: The Threat Brief context of the CVE.
+      type: String
+    - contextPath: DBotScore.Indicator
+      description: The indicator that was tested.
+      type: String
+    - contextPath: DBotScore.Type
+      description: The indicator type.
+      type: String
+    - contextPath: DBotScore.Vendor
+      description: The vendor used to calculate the score.
+      type: String
+    - contextPath: DBotScore.Score
+      description: The actual score.
+      type: Number
+    - contextPath: DBotScore.Reliability
+      description: Reliability of the source providing the intelligence data.
+      type: String
+  dockerimage: demisto/python3:3.12.13.10116658
+  runonce: false
+  script: '-'
+  subtype: python3
+  type: python
+fromversion: 8.4.0
+marketplaces:
+- xsoar
+- marketplacev2
+tests:
+- No tests (auto formatted)

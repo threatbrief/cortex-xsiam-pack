@@ -1,0 +1,88 @@
+id: Threat Brief - Detection Sync
+version: -1
+name: Threat Brief - Detection Sync
+description: Daily job. Creates or updates the Threat Brief correlation rules, XQL BIOCs and XQL library queries of the tenant. New rules are always created disabled; enabled or locally modified rules are never changed.
+starttaskid: '0'
+tasks:
+  '0':
+    id: '0'
+    taskid: c23871bf-f1ac-5bfa-8bf8-11111c626500
+    type: start
+    task:
+      id: c23871bf-f1ac-5bfa-8bf8-11111c626500
+      version: -1
+      name: ''
+      description: ''
+      type: start
+      iscommand: false
+      brand: ''
+    separatecontext: false
+    continueonerrortype: ''
+    view: "{\n  \"position\": {\n    \"x\": 450,\n    \"y\": 50\n  }\n}"
+    note: false
+    timertriggers: []
+    ignoreworker: false
+    skipunavailable: false
+    quietmode: 0
+    isoversize: false
+    isautoswitchedtoquietmode: false
+    nexttasks:
+      '#none#':
+      - '1'
+  '1':
+    id: '1'
+    taskid: 4d7f2066-8753-5bee-ad74-cda4fe9b611b
+    type: regular
+    task:
+      id: 4d7f2066-8753-5bee-ad74-cda4fe9b611b
+      version: -1
+      name: threatbrief-sync-detections
+      description: Daily job. Creates or updates the Threat Brief correlation rules, XQL BIOCs and XQL library queries of the tenant. New rules are always created disabled; enabled or locally modified rules are never changed.
+      type: regular
+      iscommand: true
+      brand: ThreatBriefDetectionManager
+      script: ThreatBriefDetectionManager|||threatbrief-sync-detections
+    separatecontext: false
+    continueonerrortype: ''
+    view: "{\n  \"position\": {\n    \"x\": 450,\n    \"y\": 230\n  }\n}"
+    note: false
+    timertriggers: []
+    ignoreworker: false
+    skipunavailable: false
+    quietmode: 0
+    isoversize: false
+    isautoswitchedtoquietmode: false
+    nexttasks:
+      '#none#':
+      - '2'
+    scriptarguments: {}
+  '2':
+    id: '2'
+    taskid: 16cdcbe0-6d17-597c-b6dd-ab68996cb721
+    type: title
+    task:
+      id: 16cdcbe0-6d17-597c-b6dd-ab68996cb721
+      version: -1
+      name: Done
+      description: ''
+      type: title
+      iscommand: false
+      brand: ''
+    separatecontext: false
+    continueonerrortype: ''
+    view: "{\n  \"position\": {\n    \"x\": 450,\n    \"y\": 410\n  }\n}"
+    note: false
+    timertriggers: []
+    ignoreworker: false
+    skipunavailable: false
+    quietmode: 0
+    isoversize: false
+    isautoswitchedtoquietmode: false
+view: "{\n  \"linkLabelsPosition\": {},\n  \"paper\": {\n    \"dimensions\": {\n      \"height\": 420,\n      \"width\": 380,\n      \"x\": 450,\n      \"y\": 50\n    }\n  }\n}"
+inputs: []
+outputs: []
+tests:
+- No tests (auto formatted)
+fromversion: 8.4.0
+marketplaces:
+- marketplacev2

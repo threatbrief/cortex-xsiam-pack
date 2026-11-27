@@ -1,0 +1,90 @@
+id: Threat Brief - Alert Enrichment
+version: -1
+name: Threat Brief - Alert Enrichment
+description: Hourly job. Adds the Threat Brief context of the matched indicators as a comment on new Threat Brief alerts.
+starttaskid: '0'
+tasks:
+  '0':
+    id: '0'
+    taskid: c23871bf-f1ac-5bfa-8bf8-11111c626500
+    type: start
+    task:
+      id: c23871bf-f1ac-5bfa-8bf8-11111c626500
+      version: -1
+      name: ''
+      description: ''
+      type: start
+      iscommand: false
+      brand: ''
+    separatecontext: false
+    continueonerrortype: ''
+    view: "{\n  \"position\": {\n    \"x\": 450,\n    \"y\": 50\n  }\n}"
+    note: false
+    timertriggers: []
+    ignoreworker: false
+    skipunavailable: false
+    quietmode: 0
+    isoversize: false
+    isautoswitchedtoquietmode: false
+    nexttasks:
+      '#none#':
+      - '1'
+  '1':
+    id: '1'
+    taskid: eeb39951-d29d-5498-8b18-4defe1fd711c
+    type: regular
+    task:
+      id: eeb39951-d29d-5498-8b18-4defe1fd711c
+      version: -1
+      name: threatbrief-enrich-alerts
+      description: Hourly job. Adds the Threat Brief context of the matched indicators as a comment on new Threat Brief alerts.
+      type: regular
+      iscommand: true
+      brand: ThreatBriefDetectionManager
+      script: ThreatBriefDetectionManager|||threatbrief-enrich-alerts
+    separatecontext: false
+    continueonerrortype: ''
+    view: "{\n  \"position\": {\n    \"x\": 450,\n    \"y\": 230\n  }\n}"
+    note: false
+    timertriggers: []
+    ignoreworker: false
+    skipunavailable: false
+    quietmode: 0
+    isoversize: false
+    isautoswitchedtoquietmode: false
+    nexttasks:
+      '#none#':
+      - '2'
+    scriptarguments:
+      hours:
+        simple: '3'
+  '2':
+    id: '2'
+    taskid: 16cdcbe0-6d17-597c-b6dd-ab68996cb721
+    type: title
+    task:
+      id: 16cdcbe0-6d17-597c-b6dd-ab68996cb721
+      version: -1
+      name: Done
+      description: ''
+      type: title
+      iscommand: false
+      brand: ''
+    separatecontext: false
+    continueonerrortype: ''
+    view: "{\n  \"position\": {\n    \"x\": 450,\n    \"y\": 410\n  }\n}"
+    note: false
+    timertriggers: []
+    ignoreworker: false
+    skipunavailable: false
+    quietmode: 0
+    isoversize: false
+    isautoswitchedtoquietmode: false
+view: "{\n  \"linkLabelsPosition\": {},\n  \"paper\": {\n    \"dimensions\": {\n      \"height\": 420,\n      \"width\": 380,\n      \"x\": 450,\n      \"y\": 50\n    }\n  }\n}"
+inputs: []
+outputs: []
+tests:
+- No tests (auto formatted)
+fromversion: 8.4.0
+marketplaces:
+- marketplacev2

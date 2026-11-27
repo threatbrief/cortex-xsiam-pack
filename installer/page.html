@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Threat Brief installer for Cortex XSIAM</title>
+<style>
+:root{--bg:#0f1419;--panel:#171d24;--line:#26303b;--ink:#e6edf3;--muted:#8b98a5;--accent:#3fb68b;--warn:#e3b341;--err:#f0605d;--blue:#58a6ff}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 28px;border-bottom:1px solid var(--line)}
+header b{font-size:17px;letter-spacing:.2px}header span{color:var(--muted);font-size:13px}
+.lang button{background:none;border:1px solid var(--line);color:var(--muted);padding:3px 9px;border-radius:6px;cursor:pointer;margin-left:4px}
+.lang button.on{color:var(--ink);border-color:var(--muted)}
+.wrap{display:grid;grid-template-columns:250px 1fr;max-width:1100px;margin:0 auto;gap:28px;padding:28px}
+nav ol{list-style:none;margin:0;padding:0}nav li{display:flex;gap:10px;align-items:center;padding:9px 10px;border-radius:8px;color:var(--muted);cursor:default}
+nav li.cur{background:var(--panel);color:var(--ink)}nav li .n{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:12px;flex:none}
+nav li.ok .n{background:var(--accent);border-color:var(--accent);color:#0b1a12}
+section{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:26px 28px}section.cur{display:block}
+h2{margin:0 0 6px;font-size:21px}p.lead{color:var(--muted);margin:0 0 18px}
+label{display:block;font-size:13px;color:var(--muted);margin:14px 0 5px}
+input,select{width:100%;padding:10px 12px;background:#0d1117;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit}
+input:focus,select:focus{outline:2px solid #2f6f57;border-color:transparent}
+.btns{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+button.p,a.p{background:var(--accent);color:#0b1a12;border:0;padding:10px 18px;border-radius:8px;font-weight:600;cursor:pointer;text-decoration:none;font-size:14px}
+button.s,a.s{background:none;color:var(--ink);border:1px solid var(--line);padding:10px 16px;border-radius:8px;cursor:pointer;text-decoration:none;font-size:14px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.checks{margin:16px 0 0;padding:0;list-style:none}.checks li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.dot{width:10px;height:10px;border-radius:50%;margin-top:7px;flex:none;background:var(--muted)}.dot.ok{background:var(--accent)}.dot.ko{background:var(--err)}.dot.run{background:var(--warn);animation:p 1s infinite alternate}
+@keyframes p{to{opacity:.3}}.small{font-size:13px;color:var(--muted)}.hint{color:var(--warn);font-size:13px}
+.code{font:600 34px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:6px;margin:14px 0;color:var(--ink)}
+.box{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-top:14px;background:#11161c}
+pre{white-space:pre-wrap;background:#0d1117;border:1px solid var(--line);border-radius:8px;padding:14px;max-height:360px;overflow:auto;font-size:12.5px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}.kpi{border:1px solid var(--line);border-radius:10px;padding:12px 14px}.kpi b{font-size:24px;display:block}
+ol.steps li{margin:6px 0}.err{color:var(--err);margin-top:12px;font-size:14px;white-space:pre-wrap}
+.counts{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:12px}.counts div{border:1px solid var(--line);border-radius:8px;padding:10px;text-align:center}.counts b{display:block;font-size:20px}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}nav{display:none}}
+</style></head><body>
+<header><div><b>Threat Brief</b> <span data-t="subtitle"></span></div><div class="lang"><button data-l="fr">FR</button><button data-l="en">EN</button></div></header>
+<div class="wrap">
+<nav><ol id="nav"></ol></nav>
+<main>
+<section id="s0"><h2 data-t="welcome_h"></h2><p class="lead" data-t="welcome_p"></p>
+<div class="box"><b data-t="need_h"></b><ul><li data-t="need_1"></li><li data-t="need_2"></li><li data-t="need_3"></li></ul></div>
+<div class="box"><b data-t="safe_h"></b><ul><li data-t="safe_1"></li><li data-t="safe_2"></li><li data-t="safe_3"></li></ul></div>
+<div class="btns"><button class="p" onclick="go(1)" data-t="start"></button></div></section>
+
+<section id="s1"><h2 data-t="t1_h"></h2><p class="lead" data-t="t1_p"></p>
+<details class="box"><summary data-t="t1_how"></summary><ol class="steps"><li data-t="t1_how1"></li><li data-t="t1_how2"></li><li data-t="t1_how3"></li><li data-t="t1_how4"></li></ol></details>
+<label data-t="t1_url"></label><input id="url" placeholder="https://api-yourtenant.xdr.eu.paloaltonetworks.com" autocomplete="off">
+<label data-t="t1_id"></label><input id="kid" placeholder="12" autocomplete="off">
+<label data-t="t1_key"></label><input id="key" type="password" autocomplete="off">
+<ul class="checks" id="checks"></ul><div class="err" id="e1"></div>
+<div class="btns"><button class="p" id="b1" onclick="check()" data-t="check"></button><button class="s" onclick="go(2)" id="n1" disabled data-t="next"></button></div></section>
+
+<section id="s2"><h2 data-t="t2_h"></h2><p class="lead" data-t="t2_p"></p>
+<div id="dev0"><div class="btns"><button class="p" onclick="devStart()" data-t="t2_btn"></button></div></div>
+<div id="dev1" class="box" style="display:none"><span data-t="t2_code"></span><div class="code" id="ucode"></div>
+<p class="small"><span data-t="t2_open"></span> <a id="ulink" target="_blank" rel="noopener" style="color:var(--blue)"></a></p><p><span class="dot run" style="display:inline-block"></span> <span data-t="t2_wait"></span></p></div>
+<div id="dev2" class="box" style="display:none"><span class="dot ok" style="display:inline-block"></span> <span data-t="t2_ok"></span> <b id="login"></b></div>
+<details class="box"><summary data-t="t2_manual"></summary><label data-t="t2_key"></label><input id="tbk" autocomplete="off" placeholder="tbk_..."><div class="btns"><button class="s" onclick="manual()" data-t="check"></button></div></details>
+<div class="err" id="e2"></div><div class="btns"><button class="s" onclick="go(1)" data-t="back"></button><button class="p" id="n2" onclick="go(3)" disabled data-t="next"></button></div></section>
+
+<section id="s3"><h2 data-t="t3_h"></h2><p class="lead" data-t="t3_p"></p><ul class="checks" id="c3"></ul><div class="err" id="e3"></div>
+<div class="btns"><button class="p" id="b3" onclick="pack()" data-t="t3_btn"></button><button class="s" id="n3" onclick="go(4)" disabled data-t="next"></button></div></section>
+
+<section id="s4"><h2 data-t="t4_h"></h2><p class="lead" data-t="t4_p"></p><ul class="checks" id="c4"></ul><div class="err" id="e4"></div>
+<div class="btns"><button class="p" id="b4" onclick="instances()" data-t="t4_btn"></button><button class="s" id="n4" onclick="go(5)" disabled data-t="next"></button></div></section>
+
+<section id="s5"><h2 data-t="t5_h"></h2><p class="lead" data-t="t5_p"></p><div class="counts" id="counts"></div><p class="small" id="w5"></p><div class="err" id="e5"></div>
+<div class="btns"><button class="p" id="b5" onclick="data(true)" data-t="t5_btn"></button><button class="s" id="n5" onclick="go(6)" data-t="t5_skip"></button></div></section>
+
+<section id="s6"><h2 data-t="t6_h"></h2><p class="lead" data-t="t6_p"></p>
+<ol class="steps"><li><a class="s" href="/dashboards.json?t=__TOKEN__" data-t="t6_dl"></a></li><li><span data-t="t6_s2"></span> <a id="dashlink" class="s" target="_blank" rel="noopener" data-t="t6_open"></a></li><li data-t="t6_s3"></li><li data-t="t6_s4"></li></ol>
+<p class="small" data-t="t6_note"></p>
+<div class="btns"><button class="s" onclick="go(5)" data-t="back"></button><button class="p" onclick="dashDone()" data-t="t6_done"></button></div></section>
+
+<section id="s7"><h2 data-t="t7_h"></h2><p class="lead" data-t="t7_p"></p>
+<label data-t="t7_owner"></label><select id="owner"></select>
+<ul class="checks" id="c7"></ul><pre id="report" style="display:none"></pre><div class="err" id="e7"></div>
+<div class="btns"><button class="p" id="b7" onclick="jobs()" data-t="t7_btn"></button><button class="s" id="n7" onclick="go(8)" disabled data-t="next"></button></div></section>
+
+<section id="s8"><h2 data-t="t8_h"></h2><p class="lead" data-t="t8_p"></p><div class="kpis" id="kpis"></div>
+<div class="box"><b data-t="t8_next"></b><ol class="steps"><li data-t="t8_n1"></li><li data-t="t8_n2"></li><li data-t="t8_n3"></li></ol></div>
+<div class="btns"><a class="s" id="lj" target="_blank" rel="noopener" data-t="t8_jobs"></a><a class="s" id="ld" target="_blank" rel="noopener" data-t="t8_dash"></a><a class="s" href="/log.txt?t=__TOKEN__" data-t="t8_log"></a><button class="p" onclick="quit()" data-t="t8_close"></button></div></section>
+</main></div>
+<script>
+const T="__TOKEN__";
+const I18N={
+en:{subtitle:"installer for Cortex XSIAM · __VERSION__",nav:["Welcome","Tenant","Threat Brief account","Content pack","Integrations","First data","Dashboards","Detection rules","Done"],
+welcome_h:"Install Threat Brief on your Cortex XSIAM tenant",welcome_p:"This assistant installs and configures everything, step by step. Each step is checked before the next one. About 10 minutes.",
+need_h:"You need",need_1:"Your tenant API URL and a Standard API key with a role that can manage content (for example Instance Administrator).",need_2:"A GitHub account, to create or open your free Threat Brief account.",need_3:"Access to the tenant in your browser, for the dashboards import (the only manual step).",
+safe_h:"Good to know",safe_1:"No detection rule is ever enabled: everything is created disabled. You enable a rule in one click.",safe_2:"Your keys stay in memory on this computer and are only sent to your tenant and to tlpclear.fr.",safe_3:"You can run the installer again at any time to repair or update the installation.",
+start:"Start",next:"Next",back:"Back",check:"Check",
+t1_h:"1. Connect to your tenant",t1_p:"The installer uses the public API of the tenant. The same key lets the Detection Manager keep the rules up to date.",
+t1_how:"How to create the API key",t1_how1:"In Cortex XSIAM: Settings > Configurations > API Keys > New Key.",t1_how2:"Security level Standard, role Instance Administrator (or a role allowed to manage integrations, correlation rules, BIOCs, the XQL library and jobs).",t1_how3:"Copy the key, then the ID shown in the API Keys table.",t1_how4:"Copy API URL (button at the top of the page).",
+t1_url:"API URL",t1_id:"API key ID",t1_key:"API key",
+t2_h:"2. Threat Brief account",t2_p:"Sign in with GitHub on tlpclear.fr to authorize the installer. Your account is created if you do not have one, and a key valid for one year is created for this tenant.",
+t2_btn:"Sign in with GitHub",t2_code:"Check that tlpclear.fr shows this code:",t2_open:"If the page did not open:",t2_wait:"Waiting for your authorization…",t2_ok:"Authorized for",t2_manual:"I already have a key",t2_key:"Threat Brief key",
+t3_h:"3. Content pack",t3_p:"Uploads the Threat Brief pack (collector, TIM feed, reputation, Detection Manager, playbooks) and adopts its three playbooks.",t3_btn:"Install the pack",
+t4_h:"4. Integrations",t4_p:"Creates the four instances, already configured, and tests each of them. Adds tlpclear.fr to the indicator exclusion list.",t4_btn:"Create the instances",
+t5_h:"5. First data",t5_p:"The collector fills five datasets. The first collection takes a few minutes; this step checks it every 30 seconds.",t5_btn:"Check now",t5_skip:"Continue without waiting",
+t6_h:"6. Dashboards",t6_p:"The only manual step: Cortex XSIAM does not let an API key import dashboards.",t6_dl:"Download the dashboards file",t6_s2:"Open",t6_open:"Dashboard Manager",t6_s3:"Click Import (top right), drop the file, click Import.",t6_s4:"Four dashboards appear: Threat Brief - SecOps, CTI, Exec, Agentic & Supply chain.",t6_note:"When a new version exists, the weekly review tells you; run the installer again to get the new file.",t6_done:"Done, the dashboards are imported",
+t7_h:"7. Detection rules",t7_p:"Creates the three jobs (daily sync, weekly review, hourly enrichment), then runs the first synchronisation. Every rule is created disabled.",t7_owner:"Owner of the jobs",t7_btn:"Create the jobs and synchronise",
+t8_h:"Installation complete",t8_p:"Everything now runs by itself. Only the activation of the detection rules is yours.",t8_next:"Next steps",t8_n1:"Review the rules named “TB - …” in Detection Rules (correlations and BIOCs) and enable the ones that fit your environment.",t8_n2:"Read the weekly review in the War Room of the job Threat Brief - Detection Review.",t8_n3:"Open the dashboards Threat Brief - SecOps, CTI, Exec and Agentic.",t8_jobs:"Jobs",t8_dash:"Dashboards",t8_log:"Download the log",t8_close:"Close the installer",
+k_cr:"correlation rules",k_bioc:"BIOCs",k_lib:"XQL queries",k_dis:"all disabled",k_en:"enabled",closed:"The installer is stopped. You can close this tab.",running:"Running…",waiting:"No data yet: the first collection can take up to 15 minutes."},
+fr:{subtitle:"installeur pour Cortex XSIAM · __VERSION__",nav:["Bienvenue","Tenant","Compte Threat Brief","Content pack","Intégrations","Premières données","Dashboards","Règles de détection","Terminé"],
+welcome_h:"Installer Threat Brief sur votre tenant Cortex XSIAM",welcome_p:"Cet assistant installe et configure tout, pas à pas. Chaque étape est vérifiée avant la suivante. Environ 10 minutes.",
+need_h:"Il vous faut",need_1:"L'URL API de votre tenant et une clé API Standard avec un rôle qui gère le contenu (par exemple Instance Administrator).",need_2:"Un compte GitHub, pour créer ou ouvrir votre compte Threat Brief gratuit.",need_3:"L'accès au tenant dans votre navigateur, pour l'import des dashboards (la seule étape manuelle).",
+safe_h:"À savoir",safe_1:"Aucune règle de détection n'est jamais activée : tout est créé désactivé. Vous activez une règle en un clic.",safe_2:"Vos clés restent en mémoire sur cet ordinateur et ne sont envoyées qu'à votre tenant et à tlpclear.fr.",safe_3:"Vous pouvez relancer l'installeur à tout moment pour réparer ou mettre à jour l'installation.",
+start:"Commencer",next:"Suivant",back:"Retour",check:"Vérifier",
+t1_h:"1. Connexion au tenant",t1_p:"L'installeur utilise l'API publique du tenant. La même clé permet au Detection Manager de tenir les règles à jour.",
+t1_how:"Comment créer la clé API",t1_how1:"Dans Cortex XSIAM : Settings > Configurations > API Keys > New Key.",t1_how2:"Niveau de sécurité Standard, rôle Instance Administrator (ou un rôle qui gère intégrations, correlation rules, BIOC, bibliothèque XQL et jobs).",t1_how3:"Copiez la clé, puis l'ID affiché dans le tableau API Keys.",t1_how4:"Copy API URL (bouton en haut de la page).",
+t1_url:"URL API",t1_id:"ID de la clé API",t1_key:"Clé API",
+t2_h:"2. Compte Threat Brief",t2_p:"Connectez-vous avec GitHub sur tlpclear.fr pour autoriser l'installeur. Votre compte est créé si vous n'en avez pas, et une clé valable un an est créée pour ce tenant.",
+t2_btn:"Se connecter avec GitHub",t2_code:"Vérifiez que tlpclear.fr affiche ce code :",t2_open:"Si la page ne s'est pas ouverte :",t2_wait:"En attente de votre autorisation…",t2_ok:"Autorisé pour",t2_manual:"J'ai déjà une clé",t2_key:"Clé Threat Brief",
+t3_h:"3. Content pack",t3_p:"Envoie le pack Threat Brief (collecteur, flux TIM, réputation, Detection Manager, playbooks) et adopte ses trois playbooks.",t3_btn:"Installer le pack",
+t4_h:"4. Intégrations",t4_p:"Crée les quatre instances, déjà configurées, et teste chacune. Ajoute tlpclear.fr à la liste d\u2019exclusion des indicateurs.",t4_btn:"Créer les instances",
+t5_h:"5. Premières données",t5_p:"Le collecteur remplit cinq datasets. La première collecte prend quelques minutes ; cette étape vérifie toutes les 30 secondes.",t5_btn:"Vérifier maintenant",t5_skip:"Continuer sans attendre",
+t6_h:"6. Dashboards",t6_p:"La seule étape manuelle : Cortex XSIAM ne permet pas d'importer des dashboards avec une clé API.",t6_dl:"Télécharger le fichier des dashboards",t6_s2:"Ouvrez",t6_open:"Dashboard Manager",t6_s3:"Cliquez sur Import (en haut à droite), déposez le fichier, cliquez sur Import.",t6_s4:"Quatre dashboards apparaissent : Threat Brief - SecOps, CTI, Exec, Agentic & Supply chain.",t6_note:"Quand une nouvelle version existe, la revue hebdomadaire le signale ; relancez l'installeur pour obtenir le nouveau fichier.",t6_done:"C'est fait, les dashboards sont importés",
+t7_h:"7. Règles de détection",t7_p:"Crée les trois jobs (synchronisation quotidienne, revue hebdomadaire, enrichissement horaire), puis lance la première synchronisation. Toutes les règles sont créées désactivées.",t7_owner:"Propriétaire des jobs",t7_btn:"Créer les jobs et synchroniser",
+t8_h:"Installation terminée",t8_p:"Tout fonctionne désormais seul. Seule l'activation des règles de détection vous revient.",t8_next:"Et maintenant",t8_n1:"Passez en revue les règles « TB - … » dans Detection Rules (correlations et BIOC) et activez celles qui conviennent à votre environnement.",t8_n2:"Lisez la revue hebdomadaire dans le War Room du job Threat Brief - Detection Review.",t8_n3:"Ouvrez les dashboards Threat Brief - SecOps, CTI, Exec et Agentic.",t8_jobs:"Jobs",t8_dash:"Dashboards",t8_log:"Télécharger le journal",t8_close:"Fermer l'installeur",
+k_cr:"correlation rules",k_bioc:"BIOC",k_lib:"requêtes XQL",k_dis:"toutes désactivées",k_en:"activées",closed:"L'installeur est arrêté. Vous pouvez fermer cet onglet.",running:"En cours…",waiting:"Pas encore de données : la première collecte peut prendre jusqu'à 15 minutes.","Tenant reachable and API key valid":"Tenant joignable et clé API valide","Cortex XSIAM content API":"API de contenu Cortex XSIAM","Integrations and content packs":"Intégrations et content packs","Correlation rules":"Correlation rules","BIOC rules":"Règles BIOC","XQL library":"Bibliothèque XQL","Users (job owner)":"Utilisateurs (propriétaire des jobs)","Give the API key a role that can manage the content (for example Instance Administrator).":"Donnez à la clé API un rôle qui gère le contenu (par exemple Instance Administrator).","Check the API URL (Settings > Configurations > API Keys > Copy API URL), the key ID and the key.":"Vérifiez l'URL API (Settings > Configurations > API Keys > Copy API URL), l'ID de la clé et la clé."}};
+let L=(navigator.language||"en").startsWith("fr")?"fr":"en",cur=0,done=new Set(),ui="",dataTimer=null;
+const $=id=>document.getElementById(id);
+function t(k){return (I18N[L][k]!==undefined)?I18N[L][k]:k}
+function render(){document.documentElement.lang=L;document.querySelectorAll("[data-t]").forEach(e=>e.textContent=t(e.dataset.t));
+document.querySelectorAll(".lang button").forEach(b=>b.classList.toggle("on",b.dataset.l===L));
+const keys=["","tenant","tbk","pack","instances","data","dashboards","sync",""];
+$("nav").innerHTML=t("nav").map((n,i)=>`<li class="${i===cur?"cur":""} ${(keys[i]&&done.has(keys[i]))||(i===8&&done.has("sync"))?"ok":""}"><span class="n">${i}</span>${n}</li>`).join("")}
+document.querySelectorAll(".lang button").forEach(b=>b.onclick=()=>{L=b.dataset.l;render()});
+function go(i){cur=i;document.querySelectorAll("section").forEach((s,k)=>s.classList.toggle("cur",k===i));render();window.scrollTo(0,0);
+if(i===5&&!done.has("data"))data(false);if(i===8)finish()}
+async function api(name,body){const r=await fetch("/api/"+name+"?t="+T,{method:"POST",headers:{"Content-Type":"application/json","X-TB-Token":T},body:JSON.stringify(body||{})});
+const j=await r.json();(j.done||[]).forEach(d=>done.add(d));render();return j}
+function li(ok,label,detail,hint){return `<li><span class="dot ${ok===null?"run":ok?"ok":"ko"}"></span><div><div>${esc(label)}</div>${detail?`<div class="small">${esc(detail)}</div>`:""}${hint?`<div class="hint">${esc(hint)}</div>`:""}</div></li>`}
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function busy(b,on){$(b).disabled=on;if(on)$(b).dataset.txt=$(b).textContent,$(b).textContent=t("running");else if($(b).dataset.txt)$(b).textContent=$(b).dataset.txt}
+async function check(){$("e1").textContent="";busy("b1",true);$("checks").innerHTML=li(null,t("running"));
+const j=await api("check",{url:$("url").value,key_id:$("kid").value,key:$("key").value});busy("b1",false);
+if(j.error){$("e1").textContent=j.error;$("checks").innerHTML="";return}
+$("checks").innerHTML=j.checks.map(c=>li(c.ok,t(c.label),c.detail,c.hint?t(c.hint):"")).join("");$("n1").disabled=!j.ok;
+if(j.ok){ui=j.ui;$("dashlink").href=ui+"/dashboards";$("owner").innerHTML=j.users.map(u=>`<option value="${esc(u.email)}">${esc(u.email)}${u.name?" · "+esc(u.name):""}${u.role?" ("+esc(u.role)+")":""}</option>`).join("")}}
+let devTimer=null;
+async function devStart(){$("e2").textContent="";const j=await api("device_start");if(j.error){$("e2").textContent=j.error;return}
+$("dev0").style.display="none";$("dev1").style.display="";$("ucode").textContent=j.user_code;$("ulink").href=j.url;$("ulink").textContent=j.url;
+devTimer=setInterval(async()=>{const p=await api("device_poll");if(p.state==="ok"){clearInterval(devTimer);$("dev1").style.display="none";$("dev2").style.display="";$("login").textContent=p.login||"";$("n2").disabled=false}
+else if(p.state==="expired"||p.state==="error"){clearInterval(devTimer);$("dev1").style.display="none";$("dev0").style.display="";$("e2").textContent=(p.error||"expired")+(p.detail?" · "+p.detail:"")}},5500)}
+async function manual(){$("e2").textContent="";const j=await api("tbk_manual",{key:$("tbk").value});if(j.error){$("e2").textContent=j.error;return}$("dev2").style.display="";$("n2").disabled=false}
+async function pack(){$("e3").textContent="";busy("b3",true);$("c3").innerHTML=li(null,t("running"));const j=await api("pack");busy("b3",false);
+if(j.error){$("e3").textContent=j.error;$("c3").innerHTML="";return}$("c3").innerHTML=li(true,"ThreatBrief "+(j.version||""),"3 playbooks");$("n3").disabled=false}
+async function instances(){$("e4").textContent="";busy("b4",true);$("c4").innerHTML=li(null,t("running"));const j=await api("instances");busy("b4",false);
+if(j.error){$("e4").textContent=j.error;$("c4").innerHTML="";return}$("c4").innerHTML=j.instances.map(i=>li(i.ok,i.name,i.detail)).join("");$("n4").disabled=!j.ok}
+async function data(manualClick){if(manualClick)busy("b5",true);const j=await api("data");if(manualClick)busy("b5",false);
+if(j.error){$("e5").textContent=j.error;return}$("counts").innerHTML=Object.entries(j.counts).map(([k,v])=>`<div><b>${v}</b>${k}</div>`).join("");
+if(j.ok){$("w5").textContent="";$("n5").textContent=t("next");clearTimeout(dataTimer)}else{$("w5").textContent=t("waiting");clearTimeout(dataTimer);if(cur===5)dataTimer=setTimeout(()=>data(false),30000)}}
+async function dashDone(){await api("dashboards_done");go(7)}
+async function jobs(){$("e7").textContent="";busy("b7",true);$("c7").innerHTML=li(null,t("running"));const j=await api("jobs",{owner:$("owner").value});
+if(j.error){busy("b7",false);$("e7").textContent=j.error;$("c7").innerHTML="";return}
+$("c7").innerHTML=j.jobs.map(x=>li(true,x.name,x.cron+" UTC")).join("")+li(null,"Threat Brief - Detection Sync",t("running"));
+const s=await api("sync_start");if(s.error){busy("b7",false);$("e7").textContent=s.error;return}
+const poll=setInterval(async()=>{const p=await api("sync_poll");if(p.state==="ok"){clearInterval(poll);busy("b7",false);
+$("c7").innerHTML=j.jobs.map(x=>li(true,x.name,x.cron+" UTC")).join("");$("report").style.display="";$("report").textContent=p.report;$("n7").disabled=false}
+else if(p.state==="error"){clearInterval(poll);busy("b7",false);$("e7").textContent=p.detail}},8000)}
+async function finish(){const c=await api("counts");if(c.error)return;$("lj").href=c.links.jobs;$("ld").href=c.links.dashboards;
+$("kpis").innerHTML=`<div class="kpi"><b>${c.correlations}</b>${t("k_cr")}<div class="small">${c.correlations_enabled?c.correlations_enabled+" "+t("k_en"):t("k_dis")}</div></div><div class="kpi"><b>${c.biocs}</b>${t("k_bioc")}<div class="small">${c.biocs_enabled?c.biocs_enabled+" "+t("k_en"):t("k_dis")}</div></div><div class="kpi"><b>${c.library}</b>${t("k_lib")}<div class="small">tag ThreatBrief</div></div>`}
+async function quit(){await fetch("/api/quit?t="+T,{method:"POST",headers:{"X-TB-Token":T}});document.body.innerHTML=`<p style="padding:40px">${t("closed")}</p>`}
+render();go(0);
+</script></body></html>

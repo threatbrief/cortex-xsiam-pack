@@ -1,0 +1,39 @@
+{
+    "name": "Threat Brief",
+    "description": "Daily cyber threat intelligence from Threat Brief (tlpclear.fr): editions, vulnerabilities, indicators, software artifacts and detection rules as Cortex XSIAM datasets, a TIM feed, and a Detection Manager that keeps Threat Brief correlation rules, XQL BIOCs and XQL library queries up to date, always disabled until an analyst enables them. Install it with the Threat Brief installer.",
+    "support": "community",
+    "currentVersion": "1.2.1",
+    "author": "Threat Brief",
+    "url": "https://tlpclear.fr",
+    "email": "",
+    "categories": [
+        "Data Enrichment & Threat Intelligence"
+    ],
+    "tags": [
+        "Threat Intelligence"
+    ],
+    "useCases": [],
+    "keywords": [
+        "threat brief",
+        "tlpclear",
+        "cti",
+        "threat intelligence",
+        "ioc",
+        "vulnerability",
+        "kev",
+        "epss",
+        "sigma",
+        "yara",
+        "xql",
+        "supply chain"
+    ],
+    "marketplaces": [
+        "marketplacev2",
+        "platform",
+        "xsoar"
+    ],
+    "firstCreated": "2026-11-26T10:30:25Z",
+    "supportedModules": [
+        "xsiam"
+    ]
+}

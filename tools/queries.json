@@ -1,0 +1,247 @@
+[
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "IOCs to block",
+  "phrase": "dataset = threatbrief_iocs_raw | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action = \"block\" | comp count() as Indicators | view graph type = single subtype = standard yaxis = Indicators seriescolor(\"Indicators\",\"#e5484d\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "IOCs to hunt",
+  "phrase": "dataset = threatbrief_iocs_raw | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action = \"hunt\" | comp count() as Indicators | view graph type = single subtype = standard yaxis = Indicators seriescolor(\"Indicators\",\"#f5a524\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "Exploited CVEs (7 days)",
+  "phrase": "dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(last_cited_tb), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 7 | filter exploitation_status = \"exploited\" | comp count() as CVEs | view graph type = single subtype = standard yaxis = CVEs seriescolor(\"CVEs\",\"#e5484d\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "CISA KEV overdue",
+  "phrase": "dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | filter kev = true and kev_overdue = true | comp count() as CVEs | view graph type = single subtype = standard yaxis = CVEs seriescolor(\"CVEs\",\"#b5179e\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "New detection rules (7 days)",
+  "phrase": "dataset = threatbrief_detections_raw | filter record_type = \"rule\" and lang = \"en\" | dedup rule_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(published_at), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 7 | comp count() as Rules | view graph type = single subtype = standard yaxis = Rules seriescolor(\"Rules\",\"#3fb68b\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "Vigilance level (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"edition\" and lang = \"en\" | dedup item_id by desc ingested_at | alter Level = if(vigilance_level in (\"critique\", \"critical\"), 4, vigilance_level in (\"elevee\", \"\u00e9lev\u00e9e\", \"elevated\", \"high\"), 3, vigilance_level in (\"moderee\", \"modere\", \"mod\u00e9r\u00e9e\", \"moderate\", \"medium\"), 2, 1)  | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | sort asc edition_date | fields edition_date, Level | view graph type = line header = \"Vigilance\" xaxis = edition_date yaxis = Level seriescolor(\"Level\",\"#f5a524\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "News by severity (14 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"article\" and lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 14 | alter day = arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0) | comp sum(if(severity = \"critical\", 1, 0)) as critical, sum(if(severity = \"high\", 1, 0)) as high, sum(if(severity = \"medium\", 1, 0)) as medium, sum(if(severity = \"low\", 1, 0)) as low by day | sort asc day | view graph type = column subtype = stacked header = \"Articles by severity\" xaxis = day yaxis = critical,high,medium,low seriescolor(\"critical\",\"#e5484d\") seriescolor(\"high\",\"#f5a524\") seriescolor(\"medium\",\"#e2c541\") seriescolor(\"low\",\"#4c9aff\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "Active IOCs by verdict",
+  "phrase": "dataset = threatbrief_iocs_raw | dedup story_id by desc ingested_at | filter ioc_status = \"active\" | comp count() as Indicators by verdict_consensus | view graph type = pie subtype = full header = \"Verdicts\" xaxis = verdict_consensus yaxis = Indicators valuecolor(\"malicious\",\"#e5484d\") valuecolor(\"suspicious\",\"#f5a524\") valuecolor(\"conflicting\",\"#b07cff\") valuecolor(\"clean\",\"#3fb68b\") valuecolor(\"unknown\",\"#8b98a5\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "Active IOCs by type and action",
+  "phrase": "dataset = threatbrief_iocs_raw | dedup story_id by desc ingested_at | filter ioc_status = \"active\" | comp count() as Indicators by indicator_type, action | view graph type = column subtype = stacked header = \"Indicators\" xaxis = indicator_type yaxis = Indicators series = action seriescolor(\"block\",\"#e5484d\") seriescolor(\"hunt\",\"#f5a524\") seriescolor(\"info\",\"#4c9aff\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "Top CVEs by Threat Brief risk",
+  "phrase": "dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | filter risk_score_tb != null | sort desc risk_score_tb | limit 10 | alter Risk = risk_score_tb | fields cve_id, Risk | view graph type = column subtype = grouped layout = horizontal header = \"Risk score\" xaxis = cve_id yaxis = Risk seriescolor(\"Risk\",\"#e5484d\")"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "Essentials of the latest edition",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"essentiel\" and lang = \"en\" | dedup item_id by desc ingested_at | windowcomp max(edition_date) as latest_ed | filter edition_date = latest_ed | sort asc item_rank | fields severity, summary, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "Vigilance today",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"edition\" and lang = \"en\" | dedup item_id by desc ingested_at | sort desc edition_date | limit 1 | alter vigilance_level = if(vigilance_level in (\"critique\", \"critical\"), \"critical\", vigilance_level in (\"elevee\", \"\u00e9lev\u00e9e\", \"elevated\", \"high\"), \"elevated\", vigilance_level in (\"moderee\", \"modere\", \"mod\u00e9r\u00e9e\", \"moderate\", \"medium\"), \"moderate\", \"low\") | fields vigilance_level, vigilance_text, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "Indicators to block",
+  "phrase": "dataset = threatbrief_iocs_raw | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action = \"block\" | sort desc tb_ioc_score, desc last_seen | fields indicator_type, indicator_value, verdict_consensus, vt_malicious, wf_verdict, tb_ioc_score, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "CISA KEV due dates",
+  "phrase": "dataset = threatbrief_vulns_raw | alter products = json_extract_scalar_array(products, \"$\") | dedup story_id by desc ingested_at | filter kev = true and kev_overdue = false | sort asc kev_due_date | fields kev_due_date, cve_id, products, epss_score, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - SecOps",
+  "widget": "Articles and SOC actions (latest edition)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"article\" and lang = \"en\" | dedup item_id by desc ingested_at | windowcomp max(edition_date) as latest_ed | filter edition_date = latest_ed | sort desc severity_score, asc section_rank, asc item_rank | fields edition_date, severity, title, soc_action, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Critical and high news (7 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"article\" and lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 7 | filter severity in (\"critical\", \"high\") | comp count() as Articles | view graph type = single subtype = standard yaxis = Articles seriescolor(\"Articles\",\"#e5484d\")"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Exploited vulnerabilities (30 days)",
+  "phrase": "dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(last_cited_tb), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | filter exploitation_status = \"exploited\" | comp count() as CVEs | view graph type = single subtype = standard yaxis = CVEs seriescolor(\"CVEs\",\"#f5a524\")"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Deadlines within 7 days",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"exec_deadline\" and lang = \"en\" | dedup item_id by desc ingested_at | dedup event_date, deadline_authority by desc edition_date | filter days_until >= 0 and days_until <= 7 | comp count() as Deadlines | view graph type = single subtype = standard yaxis = Deadlines seriescolor(\"Deadlines\",\"#b5179e\")"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Decisions proposed (7 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"exec_decision\" and lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 7 | comp count() as Decisions | view graph type = single subtype = standard yaxis = Decisions seriescolor(\"Decisions\",\"#4c9aff\")"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "News by severity (14 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"article\" and lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 14 | alter day = arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0) | comp sum(if(severity = \"critical\", 1, 0)) as critical, sum(if(severity = \"high\", 1, 0)) as high, sum(if(severity = \"medium\", 1, 0)) as medium, sum(if(severity = \"low\", 1, 0)) as low by day | sort asc day | view graph type = column subtype = stacked header = \"Articles by severity\" xaxis = day yaxis = critical,high,medium,low seriescolor(\"critical\",\"#e5484d\") seriescolor(\"high\",\"#f5a524\") seriescolor(\"medium\",\"#e2c541\") seriescolor(\"low\",\"#4c9aff\")"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Threats by domain (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"article\" and lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | filter domain != null | comp count() as Articles by domain | sort desc Articles | view graph type = pie subtype = full header = \"Domains\" xaxis = domain yaxis = Articles valuecolor(\"vulnerability\",\"#e5484d\") valuecolor(\"ransomware\",\"#b5179e\") valuecolor(\"espionage\",\"#7b61ff\") valuecolor(\"supply_chain\",\"#f5a524\") valuecolor(\"fraud\",\"#e2c541\") valuecolor(\"ai\",\"#00b4d8\") valuecolor(\"identity\",\"#4c9aff\") valuecolor(\"cloud\",\"#48cae4\") valuecolor(\"regulation\",\"#3fb68b\") valuecolor(\"other\",\"#8b98a5\") valuecolor(\"event\",\"#adb5bd\")"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Countries targeted (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | alter countries = json_extract_scalar_array(countries, \"$\") | filter record_type = \"article\" and lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | arrayexpand countries | filter countries != null | comp count() as Articles by countries | view graph type = map header = \"Countries\" xaxis = countries yaxis = Articles"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Sectors exposed (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | alter sectors = json_extract_scalar_array(sectors, \"$\") | filter record_type = \"article\" and lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | arrayexpand sectors | filter sectors != null | comp count() as Articles by sectors | sort desc Articles | limit 12 | view graph type = column subtype = grouped layout = horizontal header = \"Sectors\" xaxis = sectors yaxis = Articles seriescolor(\"Articles\",\"#7b61ff\")"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "In 60 seconds (latest letter)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"exec_sixty\" and lang = \"en\" | dedup item_id by desc ingested_at | windowcomp max(edition_date) as latest_ed | filter edition_date = latest_ed | sort asc item_rank | fields severity, summary, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Key figures (latest letter)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"exec_figure\" and lang = \"en\" | dedup item_id by desc ingested_at | windowcomp max(edition_date) as latest_ed | filter edition_date = latest_ed | sort asc item_rank | fields figure_value, figure_label"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Decisions to take (latest letter)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"exec_decision\" and lang = \"en\" | dedup item_id by desc ingested_at | windowcomp max(edition_date) as latest_ed | filter edition_date = latest_ed | sort asc item_id | fields decision_label, decision_text, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Upcoming deadlines",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"exec_deadline\" and lang = \"en\" | dedup item_id by desc ingested_at | dedup event_date, deadline_authority by desc edition_date | filter days_until >= 0 | sort asc event_date | fields event_date, days_until, deadline_authority, summary"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Agenda",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"agenda\" and lang = \"en\" | dedup item_id by desc ingested_at | filter days_until >= 0 | dedup title by desc edition_date | sort asc event_date | fields event_date, days_until, agenda_scope, title, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - Exec",
+  "widget": "Compliance (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"exec_compliance\" and lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | dedup title by desc edition_date | sort desc edition_date | fields edition_date, title, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Ransomware claims (7 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"ransom_claim\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 7 | comp count() as Claims | view graph type = single subtype = standard yaxis = Claims seriescolor(\"Claims\",\"#b5179e\")"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Active ransomware groups (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"ransom_claim\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | comp count_distinct(ransom_group) as Groups | view graph type = single subtype = standard yaxis = Groups seriescolor(\"Groups\",\"#e5484d\")"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Victim countries (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"ransom_claim\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | filter victim_country != null | comp count_distinct(victim_country) as Countries | view graph type = single subtype = standard yaxis = Countries seriescolor(\"Countries\",\"#f5a524\")"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "CVEs cited (30 days)",
+  "phrase": "dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(last_cited_tb), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | comp count() as CVEs | view graph type = single subtype = standard yaxis = CVEs seriescolor(\"CVEs\",\"#4c9aff\")"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Ransomware claims per day (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"ransom_claim\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | comp count() as Claims by edition_date | sort asc edition_date | view graph type = line header = \"Ransomware claims\" xaxis = edition_date yaxis = Claims seriescolor(\"Claims\",\"#b5179e\")"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Top ransomware groups (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"ransom_claim\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | comp count() as Claims by ransom_group | sort desc Claims | limit 15 | view graph type = column subtype = grouped layout = horizontal header = \"Top groups\" xaxis = ransom_group yaxis = Claims seriescolor(\"Claims\",\"#e5484d\")"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Claims by victim country (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"ransom_claim\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | filter victim_country != null | comp count() as Claims by victim_country | view graph type = map header = \"Victim countries\" xaxis = victim_country yaxis = Claims"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Claims by victim sector (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"ransom_claim\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | filter victim_sector != null and victim_sector != \"Not Found\" | comp count() as Claims by victim_sector | sort desc Claims | limit 12 | view graph type = pie subtype = full header = \"Victim sectors\" xaxis = victim_sector yaxis = Claims"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Top ATT&CK techniques (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | alter attack_techniques = json_extract_scalar_array(attack_techniques, \"$\") | filter lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | arrayexpand attack_techniques | filter attack_techniques != null | comp count() as Items by attack_techniques | sort desc Items | limit 15 | view graph type = column subtype = grouped layout = horizontal header = \"ATT&CK techniques\" xaxis = attack_techniques yaxis = Items seriescolor(\"Items\",\"#7b61ff\")"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Actors and malware",
+  "phrase": "dataset = threatbrief_iocs_raw | alter actors = json_extract_scalar_array(actors, \"$\"), malware = json_extract_scalar_array(malware, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" | alter name = arrayconcat(actors, malware) | arrayexpand name | filter name != null | comp count() as Indicators by name | sort desc Indicators | limit 15 | view graph type = column subtype = grouped layout = horizontal header = \"Actors and malware\" xaxis = name yaxis = Indicators seriescolor(\"Indicators\",\"#e5484d\")"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Source coverage (30 days)",
+  "phrase": "dataset = threatbrief_news_raw | filter record_type = \"article\" and lang = \"en\" | dedup item_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(edition_date), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | comp sum(if(corroborated = true, 1, 0)) as Corroborated, sum(if(corroborated = true, 0, 1)) as Single_source by primary_source | alter Total = add(Corroborated, Single_source) | sort desc Total | limit 15 | fields primary_source, Corroborated, Single_source | view graph type = column subtype = stacked layout = horizontal header = \"Sources\" xaxis = primary_source yaxis = Corroborated,Single_source seriescolor(\"Corroborated\",\"#3fb68b\") seriescolor(\"Single_source\",\"#8b98a5\")"
+ },
+ {
+  "dashboard": "Threat Brief - CTI",
+  "widget": "Most cited CVEs",
+  "phrase": "dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | sort desc tb_citation_count | limit 15 | fields cve_id, tb_citation_count, first_cited_tb, last_cited_tb, kev, exploitation_status, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - Agentic & Supply chain",
+  "widget": "Artifacts reported (30 days)",
+  "phrase": "dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(last_seen), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | comp count() as Artifacts | view graph type = single subtype = standard yaxis = Artifacts seriescolor(\"Artifacts\",\"#4c9aff\")"
+ },
+ {
+  "dashboard": "Threat Brief - Agentic & Supply chain",
+  "widget": "To block",
+  "phrase": "dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(last_seen), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | filter aes_action = \"block\" | comp count() as Artifacts | view graph type = single subtype = standard yaxis = Artifacts seriescolor(\"Artifacts\",\"#e5484d\")"
+ },
+ {
+  "dashboard": "Threat Brief - Agentic & Supply chain",
+  "widget": "To review",
+  "phrase": "dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(last_seen), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | filter aes_action = \"review\" | comp count() as Artifacts | view graph type = single subtype = standard yaxis = Artifacts seriescolor(\"Artifacts\",\"#f5a524\")"
+ },
+ {
+  "dashboard": "Threat Brief - Agentic & Supply chain",
+  "widget": "AI agents and models",
+  "phrase": "dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(last_seen), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | filter artifact_type in (\"ai_agent\", \"ai_model\", \"mcp_server\") | comp count() as Artifacts | view graph type = single subtype = standard yaxis = Artifacts seriescolor(\"Artifacts\",\"#7b61ff\")"
+ },
+ {
+  "dashboard": "Threat Brief - Agentic & Supply chain",
+  "widget": "Artifacts by type",
+  "phrase": "dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(last_seen), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | comp count() as Artifacts by artifact_type | sort desc Artifacts | view graph type = pie subtype = full header = \"Artifact types\" xaxis = artifact_type yaxis = Artifacts"
+ },
+ {
+  "dashboard": "Threat Brief - Agentic & Supply chain",
+  "widget": "Artifacts by type and status",
+  "phrase": "dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | alter _d = parse_timestamp(\"%Y-%m-%d\", arrayindex(regextract(to_string(last_seen), \"^([0-9-]{10})\"), 0)) | filter _d != null and timestamp_diff(current_time(), _d, \"DAY\") <= 30 | comp sum(if(artifact_status = \"malicious\", 1, 0)) as malicious, sum(if(artifact_status = \"compromised\", 1, 0)) as compromised, sum(if(artifact_status = \"abused\", 1, 0)) as abused by artifact_type | view graph type = column subtype = stacked header = \"Status\" xaxis = artifact_type yaxis = malicious,compromised,abused seriescolor(\"malicious\",\"#e5484d\") seriescolor(\"compromised\",\"#f5a524\") seriescolor(\"abused\",\"#b07cff\")"
+ },
+ {
+  "dashboard": "Threat Brief - Agentic & Supply chain",
+  "widget": "Reported artifacts",
+  "phrase": "dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | sort desc last_seen | fields last_seen, artifact_type, artifact_name, artifact_version, artifact_status, aes_action, purl, incident_category, tb_url"
+ },
+ {
+  "dashboard": "Threat Brief - Agentic & Supply chain",
+  "widget": "Reported artifacts installed on endpoints (Cortex AES)",
+  "phrase": "dataset = koi_koi_raw | filter source_log_type = \"Audit\" and type = \"extensions\" and action in (\"installed\", \"uninstalled\", \"updated\") | dedup hostname, marketplace, object_id by desc _time | filter action != \"uninstalled\" | alter koi_join_key = lowercase(concat(coalesce(marketplace, platform), \":\", if(marketplace in (\"vsc\", \"cursor\"), object_name, object_id))) | join type = inner (dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | filter koi_join_key != null | fields koi_join_key, artifact_version, artifact_status, aes_action, tb_url) as tb tb.koi_join_key = koi_join_key | filter artifact_version = null or artifact_version = item_version | fields _time, hostname, platform, object_name, item_version, artifact_status, aes_action, tb_url"
+ }
+]

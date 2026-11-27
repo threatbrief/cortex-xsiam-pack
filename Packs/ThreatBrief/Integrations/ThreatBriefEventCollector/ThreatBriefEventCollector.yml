@@ -1,0 +1,103 @@
+category: Data Enrichment & Threat Intelligence
+sectionOrder:
+- Connect
+- Collect
+commonfields:
+  id: ThreatBriefEventCollector
+  version: -1
+provider: Threat Brief
+configuration:
+- defaultvalue: https://tlpclear.fr
+  display: Server URL
+  name: url
+  required: true
+  type: 0
+  section: Connect
+- displaypassword: API Key
+  additionalinfo: Key generated on tlpclear.fr/account after signing in with GitHub.
+  name: credentials
+  required: true
+  section: Connect
+  hiddenusername: true
+  type: 9
+- defaultvalue: news,vulns,iocs,artifacts,detections
+  display: Streams to collect
+  additionalinfo: Each stream is stored in its own dataset, threatbrief_<stream>_raw.
+  name: streams
+  options:
+  - news
+  - vulns
+  - iocs
+  - artifacts
+  - detections
+  required: false
+  type: 16
+  section: Collect
+- defaultvalue: '30'
+  display: History to collect on the first fetch (days)
+  name: first_fetch_days
+  required: false
+  type: 0
+  section: Collect
+- defaultvalue: '5000'
+  display: Maximum rows per stream per fetch
+  name: max_fetch
+  required: false
+  type: 0
+  section: Collect
+- defaultvalue: '15'
+  display: Events Fetch Interval
+  name: eventFetchInterval
+  required: false
+  type: 19
+  section: Collect
+- display: Trust any certificate (not secure)
+  name: insecure
+  required: false
+  type: 8
+  section: Connect
+- display: Use system proxy settings
+  name: proxy
+  required: false
+  type: 8
+  section: Connect
+description: Collects Threat Brief (tlpclear.fr) editions, vulnerabilities, indicators, software artifacts and detection rules into Cortex XSIAM datasets.
+display: Threat Brief Event Collector
+name: ThreatBriefEventCollector
+script:
+  commands:
+  - arguments:
+    - auto: PREDEFINED
+      defaultValue: news
+      description: Stream to read.
+      name: stream
+      predefined:
+      - news
+      - vulns
+      - iocs
+      - artifacts
+      - detections
+    - defaultValue: '10'
+      description: Maximum number of rows to return.
+      name: limit
+    - auto: PREDEFINED
+      defaultValue: 'false'
+      description: If true, the rows are also sent to the stream dataset. Use for debugging only, it can create duplicates.
+      name: should_push_events
+      predefined:
+      - 'true'
+      - 'false'
+      required: true
+    description: Gets rows from a Threat Brief stream. Used for testing and debugging.
+    name: threatbrief-get-events
+  dockerimage: demisto/python3:3.12.13.10116658
+  isfetchevents: true
+  runonce: false
+  script: '-'
+  subtype: python3
+  type: python
+marketplaces:
+- marketplacev2
+fromversion: 8.4.0
+tests:
+- No tests (auto formatted)

@@ -1,0 +1,109 @@
+# Installation
+
+[Français](installation.fr.md) · [Back to README](../README.md)
+
+The installer sets up the whole pack in about ten minutes. It is also the way to repair or update an installation: run it again at any time, every step is idempotent.
+
+## Prerequisites
+
+| You need | Why |
+| --- | --- |
+| Python 3.9 or later on your computer | The installer uses the standard library only: no `pip install`. |
+| The **API URL** of your tenant | Settings, Configurations, API Keys, button *Copy API URL*. It looks like `https://api-<tenant>.xdr.<region>.paloaltonetworks.com`. |
+| A **Standard** Cortex XSIAM API key (ID and secret) | Its role must manage content, for example *Instance Administrator*. The installer checks each permission before doing anything. |
+| A GitHub account | To create or open your free Threat Brief account on tlpclear.fr. |
+| Access to the tenant in your browser | For the dashboards import, the only manual step. |
+
+> Least privilege: create a dedicated API key for the installation, with an expiry date. The Detection Manager keeps its own key in its instance (see step 4); give that one a role limited to detection rules, XQL and alert comments if your tenant lets you build one.
+
+## With the installer
+
+1. Download `threatbrief_installer.py` and `SHA256SUMS` from the [latest release](../../../releases/latest), or from [tlpclear.fr/account](https://tlpclear.fr/account).
+2. Check the hash:
+   - Linux: `sha256sum -c SHA256SUMS --ignore-missing`
+   - macOS: `shasum -a 256 threatbrief_installer.py`
+   - Windows: `Get-FileHash threatbrief_installer.py -Algorithm SHA256`
+3. Run `python3 threatbrief_installer.py` (`py threatbrief_installer.py` on Windows). Your browser opens on `http://127.0.0.1:<random port>/?t=<token>`. If it does not, open the link printed in the terminal.
+
+The assistant then walks through seven steps.
+
+### Step 1: Tenant
+
+Enter the API URL, the key ID and the key. The installer checks that the tenant answers and that the key can manage integrations and content packs, correlation rules, BIOCs, the XQL library and list users. A failed check names the missing permission.
+
+### Step 2: Threat Brief key
+
+Click **Sign in with GitHub**. The installer opens `tlpclear.fr/account/device` with a code already filled in: approve it, and the installer collects a key created for it, named after your tenant. Nothing to copy. You can also paste an existing `tbk_` key.
+
+### Step 3: Content pack
+
+Uploads the ThreatBrief content pack embedded in the installer and adopts its three playbooks (a job can only run an adopted playbook).
+
+### Step 4: Integrations
+
+Creates or updates four instances, already configured and tested:
+
+| Instance | Settings written by the installer |
+| --- | --- |
+| Threat Brief Event Collector | URL, Threat Brief key, five streams, 30 days of history |
+| Threat Brief Feed | URL, Threat Brief key, actions `block,hunt` |
+| Threat Brief Reputation | Source reliability only: no key |
+| Threat Brief Detection Manager | Threat Brief URL and key, tenant API URL and the Cortex XSIAM key of step 1, installed dashboards version |
+
+It also adds `tlpclear.fr` to the indicator exclusion list, so that links to the brief never become indicators.
+
+### Step 5: Data
+
+Counts the rows of the five datasets. The first collection takes a few minutes; the step can be retried until news, indicators and detections are present.
+
+### Step 6: Dashboards
+
+The only manual step: Cortex XSIAM does not let an API key import dashboards.
+
+1. Click **Download the dashboards file**.
+2. Open **Dashboards & Reports, Dashboard Manager**, click **Import**, drop the file, click **Import**.
+3. Four dashboards appear: Threat Brief - SecOps, Exec, CTI, and Agentic & Supply chain.
+
+### Step 7: Detection rules
+
+Choose the owner of the jobs (a user of the tenant), then the installer creates three jobs and runs the first sync:
+
+| Job | Schedule (UTC) | What it does |
+| --- | --- | --- |
+| Threat Brief - Detection Sync | daily, 06:30 | Creates or updates the rules, always disabled |
+| Threat Brief - Detection Review | Mondays, 07:00 | Quality review: noise, false positives, broken queries, upstream changes, new versions |
+| Threat Brief - Alert Enrichment | hourly, at :15 | Adds the Threat Brief context as a comment on new Threat Brief alerts |
+
+The final screen counts the rules created (correlations, BIOCs, library queries) and links to them. **No rule is enabled.** Review the rules named `TB - …` in Detection Rules and enable the ones that fit your environment.
+
+Close the assistant with the button at the end, or `Ctrl+C` in the terminal. The keys typed in the assistant only lived in its memory.
+
+## Manual installation
+
+For a tenant where you do not want to run a script.
+
+1. **Pack**: Marketplace, **Upload**, choose `ThreatBrief-<version>.zip`.
+2. **Playbooks**: open each of the three Threat Brief playbooks and click **Adopt** (or *Detach*, depending on the version of the UI).
+3. **Instances**: Settings, Configurations, Data Collection, Automation & Feed Integrations. Create the four instances with the settings of the table in step 4. The Threat Brief key comes from [tlpclear.fr/account](https://tlpclear.fr/account).
+4. **Exclusion list**: Threat Intel Management, Exclusion list: add `tlpclear.fr` (Domain) and the regex `^https?://([a-z0-9-]+\.)*tlpclear\.fr([/:?#].*)?$` (URL).
+5. **Dashboards**: import `ThreatBrief_Dashboards_<version>.json` in the Dashboard Manager.
+6. **Jobs**: Incidents & Alerts, Jobs: create the three jobs of step 7, each running the playbook of the same name, with the same schedule.
+7. Run the **Threat Brief - Detection Sync** job once.
+
+## Updating
+
+- **Content** (news, indicators, rules) updates by itself: the collector every 15 minutes, the feed every hour, the rules every day.
+- **The pack and the dashboards** do not update by themselves. The weekly review reports when a new pack or dashboards version exists. Download the new installer and run it again: it upgrades the pack and gives you the new dashboards file. Your enabled rules, your rule edits and your other content are kept.
+- **Instance settings are reset** by a new run of step 4: every setting of the four Threat Brief instances goes back to its default, apart from the values the installer writes. If you changed one (feed actions, history, review thresholds), note it before and set it again after.
+
+## Removing
+
+1. Disable or delete the three jobs.
+2. Delete the rules named `TB - …` (correlations and BIOCs) and the XQL library queries tagged `ThreatBrief`, if you want them gone.
+3. Delete the four instances, then uninstall the ThreatBrief pack from the Marketplace.
+4. Delete the four dashboards. The datasets expire with your retention settings.
+5. Revoke the Threat Brief key on [tlpclear.fr/account](https://tlpclear.fr/account), and the Cortex XSIAM key used by the Detection Manager in your tenant.
+
+## If something fails
+
+See [troubleshooting.md](troubleshooting.md). The installer log is shown in the assistant; keys are masked in it.
