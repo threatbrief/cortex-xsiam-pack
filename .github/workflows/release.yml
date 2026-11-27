@@ -1,0 +1,72 @@
+# Publishes a GitHub release when a new version lands on main.
+#
+# The release files are the ones served by tlpclear.fr: the workflow downloads the installer, checks it against the
+# SHA256SUMS committed with the version, extracts the pack zip and the dashboards file the installer embeds, checks
+# them too, then creates the tag v<version> and the release. Nothing is built here, so the files of the release are
+# byte for byte the ones users download from tlpclear.fr/account.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: [SHA256SUMS]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: v
+        run: |
+          v=$(python3 -c "import json; print(json.load(open('Packs/ThreatBrief/pack_metadata.json'))['currentVersion'])")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Fetch and check the files
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          mkdir out && cd out
+          curl -fsSL -o threatbrief_installer.py https://tlpclear.fr/static/downloads/threatbrief_installer.py
+          python3 - <<'EOF'
+          import base64, re
+          src = open("threatbrief_installer.py", encoding="utf-8").read()
+          files = {}
+          for line in open("../SHA256SUMS", encoding="utf-8"):
+              digest, name = line.split()
+              files[name] = digest
+          zip_name = next(n for n in files if n.endswith(".zip"))
+          dash_name = next(n for n in files if n.endswith(".json"))
+          open(zip_name, "wb").write(base64.b64decode(re.search(r'PACK_ZIP_B64 = "([^"]+)"', src).group(1)))
+          open(dash_name, "wb").write(base64.b64decode(re.search(r'DASHBOARDS_B64 = "([^"]+)"', src).group(1)))
+          EOF
+          cp ../SHA256SUMS .
+          sha256sum -c SHA256SUMS
+
+      - name: Release notes
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          v=${{ steps.v.outputs.version }}
+          note="Packs/ThreatBrief/ReleaseNotes/${v//./_}.md"
+          { [ -f "$note" ] && cat "$note"; echo
+            echo "### Files"; echo
+            echo "- \`threatbrief_installer.py\`: guided installer (pack and dashboards included). Run \`python3 threatbrief_installer.py\`."
+            echo "- \`ThreatBrief-$v.zip\`: the content pack alone, for a manual upload."
+            echo "- \`$(ls out/*.json | xargs -n1 basename)\`: the four dashboards."
+            echo "- \`SHA256SUMS\`: check with \`sha256sum -c SHA256SUMS\`."
+            echo; echo "Installation guide: [docs/installation.md](docs/installation.md)."; } > notes.md
+
+      - name: Create the release
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          v=${{ steps.v.outputs.version }}
+          gh release create "v$v" out/* --target "$GITHUB_SHA" --title "Threat Brief $v" --notes-file notes.md --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
