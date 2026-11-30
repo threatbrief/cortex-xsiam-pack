@@ -58,7 +58,7 @@ RULES = [
         "fields": {"agent_hostname": "agent_hostname", "agent_id": "agent_id", "dns_query_name": "qname",
                    "actor_process_image_name": "actor_process_image_name", "actor_process_image_path": "actor_process_image_path",
                    "actor_effective_username": "actor_effective_username"},
-        "mitre": {"TA0011 - Command and Control": ["T1071.004 - DNS"]},
+        "mitre": {"TA0011 - Command and Control": ["T1071.004 - Application Layer Protocol: DNS"]},
     },
     {
         "name": "Threat Brief - Process with a Threat Brief file hash",

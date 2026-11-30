@@ -90,7 +90,7 @@
   "user_defined_category": null,
   "mitre_defs": {
    "TA0011 - Command and Control": [
-    "T1071.004 - DNS"
+    "T1071.004 - Application Layer Protocol: DNS"
    ]
   },
   "investigation_query_link": null,

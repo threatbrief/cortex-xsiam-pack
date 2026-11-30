@@ -20,6 +20,12 @@ tlpclear.fr decides the target of each rule. A rule on `xdr_data` with simple fi
 
 Correlation rules are created with: schedule every hour, search window 1 hour, alerts in the `alerts` dataset named after the rule, suppression 24 hours, field mapping AUTO (CUSTOM when the dataset refuses AUTO). BIOC severity is capped at High, the highest a BIOC accepts.
 
+### MITRE ATT&CK
+
+Each rule carries its tactics and techniques, up to three techniques, in the labels of the Cortex XSIAM matrix: `TA0002 - Execution`, `T1059.004 - Command and Scripting Interpreter: Unix Shell`. Threat Brief maps its ATT&CK identifiers with ATT&CK Enterprise 17.1, the matrix the console shows. A technique revoked since then points to its replacement, and a technique added later keeps its name, with its tactics brought back to the 17.1 matrix (*Stealth* and *Defense Impairment* become *Defense Evasion*).
+
+The sync also completes the rules created before pack 1.2.2: see the lifecycle table. A mapping you set yourself with other techniques is never replaced.
+
 ### Ownership marker
 
 Each object carries a marker in its description (correlation rules) or its comment (BIOCs): `[tb:<rule id>:<content signature>:<query hash>]`. **Objects without this marker are never read, changed or deleted.** Your own rules, and copies you make of Threat Brief rules, are outside its reach.
@@ -46,6 +52,7 @@ What the daily sync does with each Threat Brief object:
 | Disabled, query untouched | Updated (a BIOC is deleted and recreated: the API refuses BIOC updates) | Deleted |
 | Enabled, query untouched | **Not changed.** Reported as *update available* | Correlation rule: **disabled** (kept, not deleted), reported as *disabled_retired*. BIOC: left enabled, reported for review |
 | Query edited by an analyst | **Not changed**, reported as *modified locally* | Not changed (the edit makes it yours) |
+| MITRE missing or in older labels | Disabled correlation rule: updated. Disabled BIOC: recreated. **Enabled correlation rule: MITRE only** (query, state and settings unchanged). Enabled BIOC: not changed, reported as *mitre_pending* with its techniques to add by hand | |
 | Rule moves from correlation to BIOC, or back | The old object is replaced only if it is disabled and untouched; otherwise it stays and is reported | |
 
 Two situations, and only these, can disable a rule that an analyst enabled:

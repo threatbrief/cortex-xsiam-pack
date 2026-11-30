@@ -43,6 +43,8 @@
 | `fallback_to_correlation` | The tenant refused the query as a BIOC: the rule exists as a disabled correlation rule instead. |
 | `update_available` | A new version exists for a rule you enabled. Compare, disable it, and the next sync updates it; or keep yours. |
 | `modified_locally` | You edited the query: the rule is yours and is no longer updated. To get updates again, delete it; the next sync recreates the Threat Brief version, disabled. |
+| `mitre_updated` | The MITRE ATT&CK mapping of an existing rule was added or put in the console's labels. |
+| `mitre_pending` | An enabled BIOC has no MITRE mapping: add the listed techniques in its MITRE fields, or disable it and the next sync recreates it with them. |
 | `disabled_retired` | The rule was withdrawn upstream and has been disabled. Delete it when you no longer need it. |
 | `broken` | The query no longer runs on your tenant (schema change). Nothing is sent upstream automatically: write to brief@tlpclear.fr with the rule name and the error. |
 

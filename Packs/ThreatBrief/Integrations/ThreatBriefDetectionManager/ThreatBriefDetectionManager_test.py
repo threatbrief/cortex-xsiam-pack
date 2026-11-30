@@ -46,12 +46,14 @@ class FakeX:
         self.bioc.pop(name)
 
     def dataset_exists(self, name):
-        return name != "absent_raw"
+        return name != "absent_raw" and name not in getattr(self, "gone", ())
 
     def library(self):
-        return [{"xql_query_name": n} for n in self.lib]
+        return [{"name": n, "query_text": q} for n, q in self.lib.items()]
 
     def library_upsert(self, qs):
+        self.writes = getattr(self, "writes", 0) + len(qs)
+        assert len(qs) <= dm.LIBRARY_BATCH
         self.lib.update({q["xql_query_name"]: q["xql_query"] for q in qs})
         return {"reply": {"errors": []}}
 
@@ -179,3 +181,83 @@ def test_retired_rule_edited_by_analyst_is_kept():
     names = [n for _, n in rep["modified_locally"]]
     assert all(any(r["name"] in n for n in names) for r in (r1, r2, b3))
     assert not any(r1["name"] == n for _, n in rep["disabled_retired"])
+
+
+M3 = {"techniques": ["T1059.004 - Command and Scripting Interpreter: Unix Shell"], "tactics": ["TA0002 - Execution"],
+      "defs": {"TA0002 - Execution": ["T1059.004 - Command and Scripting Interpreter: Unix Shell"]}}
+
+
+def test_new_rules_carry_mitre():
+    x = FakeX()
+    q3 = 'dataset = xdr_data\n| filter a = "y"'
+    dm.sync(FakeTB([dict(rule(U1), mitre=M3), dict(rule(U3, "bioc", q3), mitre=M3)]), x, P, False)
+    cr = next(r for r in x.cr.values() if U1[:8] in r["name"])
+    assert cr["mitre_defs"] == M3["defs"]
+    b = next(iter(x.bioc.values()))
+    assert b["mitre_technique_id_and_name"] == M3["techniques"] and b["mitre_tactic_id_and_name"] == M3["tactics"]
+    core = next(r for r in x.cr.values() if "DNS query" in r["name"])
+    assert core["mitre_defs"] == {"TA0011 - Command and Control": ["T1071.004 - Application Layer Protocol: DNS"]}
+
+
+def test_backfill_mitre_on_existing_rules():
+    x = FakeX()
+    q3, q4 = 'dataset = xdr_data\n| filter a = "y"', 'dataset = xdr_data\n| filter b = "z"'
+    U4 = "44444444-4444-4444-4444-444444444444"
+    old = [rule(U1), rule(U2), rule(U3, "bioc", q3), rule(U4, "bioc", q4)]
+    dm.sync(FakeTB(old), x, P, False)  # created before 1.2.2: no MITRE
+    r1 = next(r for r in x.cr.values() if U1[:8] in r["name"])
+    r2 = next(r for r in x.cr.values() if U2[:8] in r["name"])
+    r1["is_enabled"] = True  # enabled by an analyst
+    r2["mitre_defs"] = {"TA0040 - Impact": ["T1485 - Data Destruction"]}  # chosen by an analyst: kept
+    b4 = next(b for b in x.bioc.values() if U4[:8] in b["name"])
+    b4["status"] = "enabled"
+    core = next(r for r in x.cr.values() if "DNS query" in r["name"])
+    core["mitre_defs"] = {"TA0011 - Command and Control": ["T1071.004 - DNS"]}  # pack 1.2.1 label, same technique
+    q1 = r1["xql_query"]
+    rep = dm.sync(FakeTB([dict(r, mitre=M3) for r in old]), x, P, False)
+    r1 = next(r for r in x.cr.values() if U1[:8] in r["name"])
+    assert r1["is_enabled"] is True and r1["xql_query"] == q1 and r1["mitre_defs"] == M3["defs"]  # MITRE only
+    assert next(r for r in x.cr.values() if U2[:8] in r["name"])["mitre_defs"] == {"TA0040 - Impact": ["T1485 - Data Destruction"]}
+    b3 = next(b for b in x.bioc.values() if U3[:8] in b["name"])
+    assert b3["mitre_technique_id_and_name"] == M3["techniques"] and b3["status"] == "disabled"  # recreated, still disabled
+    b4 = next(b for b in x.bioc.values() if U4[:8] in b["name"])
+    assert b4["status"] == "enabled" and not b4.get("mitre_technique_id_and_name")  # enabled BIOC: reported only
+    assert [n for _, n in rep["mitre_pending"]] and U4[:8] in rep["mitre_pending"][0][1]
+    core = next(r for r in x.cr.values() if "DNS query" in r["name"])
+    assert core["mitre_defs"] == {"TA0011 - Command and Control": ["T1071.004 - Application Layer Protocol: DNS"]}
+    assert not rep["updated"] and not rep["update_available"] and not rep["errors"]
+    # second run: nothing left to do
+    rep = dm.sync(FakeTB([dict(r, mitre=M3) for r in old]), x, P, False)
+    assert not rep["mitre_updated"] and rep["mitre_pending"]
+
+
+def test_backfill_mitre_on_fallback_correlation():
+    x = FakeX()
+    q3 = 'dataset = xdr_data\n| filter a = "y"'
+    r3 = rule(U3, "bioc", q3)
+    x.bioc_reject.add(dm.tb_name(r3["title"], U3))
+    dm.sync(FakeTB([r3]), x, P, False)  # refused as a BIOC: disabled correlation rule instead, no MITRE (pack 1.2.1)
+    fb = next(r for r in x.cr.values() if U3[:8] in r["name"])
+    fb["mitre_defs"] = None
+    rep = dm.sync(FakeTB([dict(r3, mitre=M3)]), x, P, False)
+    fb = next(r for r in x.cr.values() if U3[:8] in r["name"])
+    assert fb["mitre_defs"] == M3["defs"] and rep["mitre_updated"] and not x.bioc
+
+
+def test_library_writes_only_changed_queries():
+    x = FakeX()
+    dm.sync(FakeTB([rule(U1)]), x, P, False)
+    first = x.writes
+    assert first >= 1 and x.lib
+    dm.sync(FakeTB([rule(U1)]), x, P, False)
+    assert x.writes == first  # nothing changed: nothing re-sent
+
+
+def test_backfill_mitre_when_dataset_is_gone():
+    x = FakeX()
+    dm.sync(FakeTB([rule(U1)]), x, P, False)  # created while the tenant held the dataset
+    cr = next(r for r in x.cr.values() if U1[:8] in r["name"])
+    cr["mitre_defs"] = {}
+    x.gone = {"x"}  # dataset since removed: an update is still accepted
+    dm.sync(FakeTB([dict(rule(U1), mitre=M3)]), x, P, False)
+    assert cr["mitre_defs"] == M3["defs"] or next(r for r in x.cr.values() if U1[:8] in r["name"])["mitre_defs"] == M3["defs"]

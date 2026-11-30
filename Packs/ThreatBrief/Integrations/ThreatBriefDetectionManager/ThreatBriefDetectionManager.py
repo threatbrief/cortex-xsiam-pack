@@ -23,6 +23,7 @@ Ownership: an object belongs to Threat Brief when its description (rules) or com
 
 MARK_RE = re.compile(r"\[tb:([0-9a-f-]{36}):([0-9a-f]{12}):([0-9a-f]{12})\]")
 PREFIX = "TB - "
+LIBRARY_BATCH = 5
 LIBRARY_PREFIX = "TB XQL - "
 DATASET_RE = re.compile(r"\bdataset\s*(?:=\s*([\w.]+)|in\s*\(([^)]*)\))", re.I)
 NOT_APPLICABLE = re.compile(r"unknown field|dataset[s]? not found|unknown dataset|does not exist", re.I)
@@ -32,7 +33,7 @@ CR_FIELDS = ["rule_id", "name", "severity", "xql_query", "is_enabled", "descript
              "search_window", "simple_schedule", "timezone", "crontab", "suppression_enabled", "suppression_duration",
              "suppression_fields", "user_defined_severity", "user_defined_category", "mitre_defs", "investigation_query_link",
              "drilldown_query_timeframe", "mapping_strategy", "lookup_mapping"]
-CORE_RULES: list[dict] = json.loads(r'''[{"uuid":"43ec0294-4350-564f-98a7-2bfaf399882d","name":"TB - Core - Endpoint connection to a Threat Brief IP","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter event_type = ENUM.NETWORK and action_remote_ip != null | fields _time, agent_id, agent_hostname, action_remote_ip, action_remote_port, actor_process_image_name, actor_process_image_path, actor_process_image_sha256, actor_process_command_line, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and ip != null | fields ip, action, confidence, campaigns, tb_ioc_score, primary_source, tb_url) as tb tb.ip = action_remote_ip | comp count() as connections, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, action_remote_ip, actor_process_image_name, actor_process_image_path, actor_process_image_sha256, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"An endpoint opened a network connection to an IP address listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Endpoint connection to a Threat Brief IP","alert_category":"INFILTRATION","alert_type":null,"alert_description":"An endpoint opened a network connection to an IP address listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":"actor_process_image_path","actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":"actor_process_image_sha256","agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":"action_remote_ip","action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0011 - Command and Control":["T1071 - Application Layer Protocol"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"993f690d-b86d-5d7e-be90-4ef2fece5533","name":"TB - Core - DNS query for a Threat Brief domain","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter dns_query_name != null | alter qname = lowercase(dns_query_name) | fields _time, agent_id, agent_hostname, qname, actor_process_image_name, actor_process_image_path, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and domain != null | fields domain, action, confidence, campaigns, tb_ioc_score, primary_source, tb_url) as tb tb.domain = qname | comp count() as queries, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, qname, actor_process_image_name, actor_process_image_path, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"An endpoint resolved a domain listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - DNS query for a Threat Brief domain","alert_category":"INFILTRATION","alert_type":null,"alert_description":"An endpoint resolved a domain listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":"actor_process_image_path","actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id","dns_query_name":"qname"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0011 - Command and Control":["T1071.004 - DNS"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"4bc6d312-a6b7-5630-a2db-fcb75933cbb5","name":"TB - Core - Process with a Threat Brief file hash","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter event_type = ENUM.PROCESS and action_process_image_sha256 != null | alter sha = lowercase(action_process_image_sha256) | fields _time, agent_id, agent_hostname, sha, action_process_image_name, action_process_image_path, action_process_image_command_line, actor_process_image_name, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter malware = json_extract_scalar_array(malware, \"$\"), campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and sha256 != null | fields sha256, action, campaigns, malware, tb_ioc_score, primary_source, tb_url) as tb tb.sha256 = sha | comp count() as executions, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, sha, action_process_image_name, action_process_image_path, actor_process_image_name, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"A process whose SHA-256 is listed as active by Threat Brief started on an endpoint. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Process with a Threat Brief file hash","alert_category":"DROPPER","alert_type":null,"alert_description":"A process whose SHA-256 is listed as active by Threat Brief started on an endpoint.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id","action_process_image_sha256":"sha","action_process_image_name":"action_process_image_name","action_process_image_path":"action_process_image_path"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0002 - Execution":["T1204 - User Execution"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"96ccc169-6f31-5f03-a1cc-94c13d0bcd1b","name":"TB - Core - Reported software artifact installed (Cortex AES)","severity":"SEV_040_HIGH","xql_query":"dataset = koi_koi_raw | filter source_log_type = \"Audit\" and type = \"extensions\" and action in (\"installed\", \"updated\") | alter koi_join_key = lowercase(concat(coalesce(marketplace, platform), \":\", if(marketplace in (\"vsc\", \"cursor\"), object_name, object_id))) | join type = inner (dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | filter koi_join_key != null and aes_action = \"block\" | fields koi_join_key, artifact_version, artifact_status, incident_category, tb_url) as tb tb.koi_join_key = koi_join_key | filter artifact_version = null or artifact_version = item_version | comp count() as events, max(_time) as last_time by hostname, platform, marketplace, object_name, item_version, artifact_status, incident_category, tb_url","description":"Cortex AES sees, on an endpoint, a package, extension, MCP server or model reported as malicious or compromised by Threat Brief. Requires the Cortex AES (Koi) data source. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Reported software artifact installed (Cortex AES)","alert_category":"DROPPER","alert_type":null,"alert_description":"Cortex AES sees, on an endpoint, a package, extension, MCP server or model reported as malicious or compromised by Threat Brief. Requires the Cortex AES (Koi) data source.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":null,"actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":null},"execution_mode":"SCHEDULED","search_window":"1 hours","simple_schedule":null,"timezone":"UTC","crontab":"0 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["hostname"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0001 - Initial Access":["T1195 - Supply Chain Compromise"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"593eaa0b-179e-5dd5-9c96-6d8780fcecab","name":"TB - Core - Exploited CVE present on assets","severity":"SEV_030_MEDIUM","xql_query":"dataset = va_cves | filter affected_hosts_count > 0 | fields cve_id, name, severity, affected_hosts_count, affected_hosts, affected_products | join type = inner (dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | filter exploitation_status = \"exploited\" or kev = true | fields cve_id as tb_cve, kev, kev_due_date, kev_overdue, epss_score, risk_score_tb, tb_url) as tb tb.tb_cve = cve_id | fields cve_id, name, severity, affected_hosts_count, affected_products, kev, kev_due_date, kev_overdue, epss_score, risk_score_tb, tb_url","description":"A CVE that Threat Brief reports as exploited (or listed in CISA KEV) affects assets in the vulnerability assessment data of the tenant. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Exploited CVE present on assets","alert_category":"OTHER","alert_type":null,"alert_description":"A CVE that Threat Brief reports as exploited (or listed in CISA KEV) affects assets in the vulnerability assessment data of the tenant.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":null,"actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":null,"action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":null},"execution_mode":"SCHEDULED","search_window":"1 days","simple_schedule":null,"timezone":"UTC","crontab":"15 9 * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["cve_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0001 - Initial Access":["T1190 - Exploit Public-Facing Application"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null}]''')
+CORE_RULES: list[dict] = json.loads(r'''[{"uuid":"43ec0294-4350-564f-98a7-2bfaf399882d","name":"TB - Core - Endpoint connection to a Threat Brief IP","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter event_type = ENUM.NETWORK and action_remote_ip != null | fields _time, agent_id, agent_hostname, action_remote_ip, action_remote_port, actor_process_image_name, actor_process_image_path, actor_process_image_sha256, actor_process_command_line, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and ip != null | fields ip, action, confidence, campaigns, tb_ioc_score, primary_source, tb_url) as tb tb.ip = action_remote_ip | comp count() as connections, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, action_remote_ip, actor_process_image_name, actor_process_image_path, actor_process_image_sha256, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"An endpoint opened a network connection to an IP address listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Endpoint connection to a Threat Brief IP","alert_category":"INFILTRATION","alert_type":null,"alert_description":"An endpoint opened a network connection to an IP address listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":"actor_process_image_path","actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":"actor_process_image_sha256","agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":"action_remote_ip","action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0011 - Command and Control":["T1071 - Application Layer Protocol"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"993f690d-b86d-5d7e-be90-4ef2fece5533","name":"TB - Core - DNS query for a Threat Brief domain","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter dns_query_name != null | alter qname = lowercase(dns_query_name) | fields _time, agent_id, agent_hostname, qname, actor_process_image_name, actor_process_image_path, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and domain != null | fields domain, action, confidence, campaigns, tb_ioc_score, primary_source, tb_url) as tb tb.domain = qname | comp count() as queries, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, qname, actor_process_image_name, actor_process_image_path, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"An endpoint resolved a domain listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - DNS query for a Threat Brief domain","alert_category":"INFILTRATION","alert_type":null,"alert_description":"An endpoint resolved a domain listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":"actor_process_image_path","actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id","dns_query_name":"qname"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0011 - Command and Control":["T1071.004 - Application Layer Protocol: DNS"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"4bc6d312-a6b7-5630-a2db-fcb75933cbb5","name":"TB - Core - Process with a Threat Brief file hash","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter event_type = ENUM.PROCESS and action_process_image_sha256 != null | alter sha = lowercase(action_process_image_sha256) | fields _time, agent_id, agent_hostname, sha, action_process_image_name, action_process_image_path, action_process_image_command_line, actor_process_image_name, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter malware = json_extract_scalar_array(malware, \"$\"), campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and sha256 != null | fields sha256, action, campaigns, malware, tb_ioc_score, primary_source, tb_url) as tb tb.sha256 = sha | comp count() as executions, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, sha, action_process_image_name, action_process_image_path, actor_process_image_name, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"A process whose SHA-256 is listed as active by Threat Brief started on an endpoint. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Process with a Threat Brief file hash","alert_category":"DROPPER","alert_type":null,"alert_description":"A process whose SHA-256 is listed as active by Threat Brief started on an endpoint.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id","action_process_image_sha256":"sha","action_process_image_name":"action_process_image_name","action_process_image_path":"action_process_image_path"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0002 - Execution":["T1204 - User Execution"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"96ccc169-6f31-5f03-a1cc-94c13d0bcd1b","name":"TB - Core - Reported software artifact installed (Cortex AES)","severity":"SEV_040_HIGH","xql_query":"dataset = koi_koi_raw | filter source_log_type = \"Audit\" and type = \"extensions\" and action in (\"installed\", \"updated\") | alter koi_join_key = lowercase(concat(coalesce(marketplace, platform), \":\", if(marketplace in (\"vsc\", \"cursor\"), object_name, object_id))) | join type = inner (dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | filter koi_join_key != null and aes_action = \"block\" | fields koi_join_key, artifact_version, artifact_status, incident_category, tb_url) as tb tb.koi_join_key = koi_join_key | filter artifact_version = null or artifact_version = item_version | comp count() as events, max(_time) as last_time by hostname, platform, marketplace, object_name, item_version, artifact_status, incident_category, tb_url","description":"Cortex AES sees, on an endpoint, a package, extension, MCP server or model reported as malicious or compromised by Threat Brief. Requires the Cortex AES (Koi) data source. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Reported software artifact installed (Cortex AES)","alert_category":"DROPPER","alert_type":null,"alert_description":"Cortex AES sees, on an endpoint, a package, extension, MCP server or model reported as malicious or compromised by Threat Brief. Requires the Cortex AES (Koi) data source.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":null,"actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":null},"execution_mode":"SCHEDULED","search_window":"1 hours","simple_schedule":null,"timezone":"UTC","crontab":"0 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["hostname"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0001 - Initial Access":["T1195 - Supply Chain Compromise"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"593eaa0b-179e-5dd5-9c96-6d8780fcecab","name":"TB - Core - Exploited CVE present on assets","severity":"SEV_030_MEDIUM","xql_query":"dataset = va_cves | filter affected_hosts_count > 0 | fields cve_id, name, severity, affected_hosts_count, affected_hosts, affected_products | join type = inner (dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | filter exploitation_status = \"exploited\" or kev = true | fields cve_id as tb_cve, kev, kev_due_date, kev_overdue, epss_score, risk_score_tb, tb_url) as tb tb.tb_cve = cve_id | fields cve_id, name, severity, affected_hosts_count, affected_products, kev, kev_due_date, kev_overdue, epss_score, risk_score_tb, tb_url","description":"A CVE that Threat Brief reports as exploited (or listed in CISA KEV) affects assets in the vulnerability assessment data of the tenant. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Exploited CVE present on assets","alert_category":"OTHER","alert_type":null,"alert_description":"A CVE that Threat Brief reports as exploited (or listed in CISA KEV) affects assets in the vulnerability assessment data of the tenant.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":null,"actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":null,"action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":null},"execution_mode":"SCHEDULED","search_window":"1 days","simple_schedule":null,"timezone":"UTC","crontab":"15 9 * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["cve_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0001 - Initial Access":["T1190 - Exploit Public-Facing Application"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null}]''')
 DASHBOARDS_FILE_VERSION = "1.2.0"
 
 
@@ -106,7 +107,7 @@ class XClient(BaseClient):
                          {"request_data": {"filters": [{"field": "name", "operator": "EQ", "value": name}]}})
 
     def library(self) -> list[dict]:
-        r = self.post("/public_api/xql_library/get", {"request_data": {"extended_view": False, "xql_query_tags": [LIBRARY_TAG]}})
+        r = self.post("/public_api/xql_library/get", {"request_data": {"extended_view": True, "xql_query_tags": [LIBRARY_TAG]}})
         return (r.get("reply") or {}).get("xql_queries") or []
 
     def library_upsert(self, queries: list[dict]) -> dict:
@@ -182,14 +183,16 @@ def desired(tb: dict) -> list[dict]:
     """Every Threat Brief rule the tenant should hold: core rules + published rules."""
     out = []
     for c in CORE_RULES:
+        defs = c.get("mitre_defs") or {}
+        techs = list(dict.fromkeys(t for v in defs.values() for t in v))
         out.append({"uuid": c["uuid"], "kind": "correlation", "name": c["name"], "sig": rule_sig(c), "query": c["xql_query"],
                     "core": c, "title": c["alert_name"], "url": "https://tlpclear.fr", "description": c["description"],
-                    "severity": c["severity"]})
+                    "severity": c["severity"], "mitre": {"defs": defs, "techniques": techs, "tactics": list(defs)[:3]}})
     for r in tb.get("rules") or []:
         out.append({"uuid": r["uuid"], "kind": r["target"], "name": tb_name(r["title"], r["uuid"]), "sig": rule_sig(r),
                     "query": r["query"], "title": r["title"], "url": r.get("tb_url") or "", "description": r.get("description") or "",
                     "severity": r["xsiam_severity"], "bioc_severity": r["bioc_severity"], "attack": r.get("attack") or [],
-                    "false_positives": r.get("false_positives") or []})
+                    "false_positives": r.get("false_positives") or [], "mitre": r.get("mitre") or {}})
     return out
 
 
@@ -211,7 +214,8 @@ def cr_payload(d: dict, rule_id: int | None, enabled: bool) -> dict:
              "alert_description": (d["description"] or d["title"])[:900] + f" {d['url']}", "alert_domain": "DOMAIN_SECURITY",
              "alert_fields": {}, "execution_mode": "SCHEDULED", "search_window": "1 hours", "simple_schedule": None,
              "timezone": "UTC", "crontab": "0 * * * *", "suppression_enabled": True, "suppression_duration": "24 hours",
-             "suppression_fields": None, "user_defined_severity": None, "user_defined_category": None, "mitre_defs": None,
+             "suppression_fields": None, "user_defined_severity": None, "user_defined_category": None,
+             "mitre_defs": (d.get("mitre") or {}).get("defs") or None,
              "investigation_query_link": None, "drilldown_query_timeframe": "ALERT", "mapping_strategy": "AUTO",
              "lookup_mapping": None}
     p["rule_id"] = rule_id
@@ -221,8 +225,31 @@ def cr_payload(d: dict, rule_id: int | None, enabled: bool) -> dict:
 
 def bioc_payload(d: dict) -> dict:
     return {"name": d["name"], "type": "OTHER", "severity": d.get("bioc_severity") or "SEV_030_MEDIUM", "comment": describe(d)[-950:],
-            "status": "disabled", "is_xql": True, "indicator": d["query"], "mitre_tactic_id_and_name": [],
-            "mitre_technique_id_and_name": []}
+            "status": "disabled", "is_xql": True, "indicator": d["query"],
+            "mitre_tactic_id_and_name": (d.get("mitre") or {}).get("tactics") or [],
+            "mitre_technique_id_and_name": (d.get("mitre") or {}).get("techniques") or []}
+
+
+def _mitre_ids(labels) -> set[str]:
+    return {str(x).split(" - ")[0].strip().upper() for x in labels or [] if x and str(x).strip()}
+
+
+def mitre_needed(current: dict | list | None, d: dict) -> bool:
+    """True when the MITRE mapping of an existing object should be written: it is empty, or it holds the same techniques
+    as Threat Brief in another format (older labels). A mapping with other techniques was chosen by an analyst: kept."""
+    want = d.get("mitre") or {}
+    if not want.get("techniques"):
+        return False
+    if isinstance(current, dict):  # correlation rule: {tactic: [techniques]}
+        cur_t = [t for v in current.values() for t in (v or [])]
+        if not _mitre_ids(cur_t):
+            return True
+        same = {k: sorted(v) for k, v in current.items() if v} == {k: sorted(v) for k, v in want["defs"].items()}
+        return _mitre_ids(cur_t) == _mitre_ids(want["techniques"]) and not same
+    cur_t = [t for t in current or [] if t]  # BIOC: list of techniques
+    if not cur_t:
+        return True
+    return _mitre_ids(cur_t) == _mitre_ids(want["techniques"]) and sorted(cur_t) != sorted(want["techniques"])
 
 
 def _errors(resp: dict) -> list[str]:
@@ -241,7 +268,7 @@ def sync(tb: TBClient, x: XClient, params: dict, dry_run: bool) -> dict:
             d["kind"] = "correlation" if d["kind"] == "bioc" else d["kind"]
     rep: dict[str, list] = {k: [] for k in ("created", "updated", "deleted", "disabled_retired", "update_available",
                                              "modified_locally", "waiting_for_data_source", "errors", "not_applicable",
-                                             "fallback_to_correlation")}
+                                             "fallback_to_correlation", "mitre_updated", "mitre_pending")}
     ds_cache: dict[str, bool] = {}
 
     have_cr = {m[0]: (r, m) for r in x.correlations() if (m := parse_marker(r.get("description")))}
@@ -249,7 +276,8 @@ def sync(tb: TBClient, x: XClient, params: dict, dry_run: bool) -> dict:
     want_ids = {d["uuid"] for d in want}
 
     def insert_cr(payload: dict, name: str) -> bool:
-        miss = missing_datasets(x, payload["xql_query"], ds_cache)
+        # only a new rule needs the data source: XSIAM accepts updates of an existing rule whose dataset is gone
+        miss = missing_datasets(x, payload["xql_query"], ds_cache) if payload.get("rule_id") is None else []
         if miss:  # the tenant does not collect this data source yet: created automatically once the dataset exists
             rep["waiting_for_data_source"].append(f"{name}: {', '.join(miss)}")
             return False
@@ -271,13 +299,21 @@ def sync(tb: TBClient, x: XClient, params: dict, dry_run: bool) -> dict:
         if h12(r.get("xql_query") or "") != qh:
             rep["modified_locally"].append(("correlation", r["name"]))
             return
-        if sig == d["sig"]:
-            return
+        need = mitre_needed(r.get("mitre_defs"), d)
         if r.get("is_enabled"):
-            rep["update_available"].append(("correlation", r["name"]))
+            if sig != d["sig"]:
+                rep["update_available"].append(("correlation", r["name"]))
+            if need:  # MITRE only: the enabled rule keeps its query, state and every other setting
+                p = {k: r.get(k) for k in CR_FIELDS}
+                p.update(mitre_defs=d["mitre"]["defs"], is_enabled=True)
+                errs = [] if dry_run else _errors(x.insert_correlations([p]))
+                (rep["errors"].extend(f"{r['name']}: {e}" for e in errs) if errs
+                 else rep["mitre_updated"].append(("correlation", r["name"] + " (enabled, MITRE only)")))
+            return
+        if sig == d["sig"] and not need:
             return
         if dry_run or insert_cr(cr_payload(d, r["rule_id"], False), d["name"]):
-            rep["updated"].append(("correlation", d["name"]))
+            rep["updated" if sig != d["sig"] else "mitre_updated"].append(("correlation", d["name"]))
 
     def switch_from(other: dict, kind: str, d: dict) -> bool:
         """The rule now targets the other kind (e.g. a correlation rule that can now be a BIOC). True when the old object
@@ -296,7 +332,12 @@ def sync(tb: TBClient, x: XClient, params: dict, dry_run: bool) -> dict:
             rep["update_available"].append((kind, r["name"] + f" (now delivered as a {d['kind']}: review it)"))
             return False
         if kind == "correlation" and sig == d["sig"]:
-            return False  # an earlier fallback: the tenant refused this query as a BIOC, the correlation rule stays
+            # an earlier fallback: the tenant refused this query as a BIOC, the correlation rule stays (MITRE kept current)
+            if mitre_needed(r.get("mitre_defs"), d):
+                fb = dict(d, kind="correlation")
+                if dry_run or insert_cr(cr_payload(fb, r["rule_id"], False), d["name"]):
+                    rep["mitre_updated"].append(("correlation", d["name"]))
+            return False
         if not dry_run:
             x.delete_correlation(r["rule_id"]) if kind == "correlation" else x.delete_bioc(r["name"])
         other.pop(d["uuid"])
@@ -319,13 +360,17 @@ def sync(tb: TBClient, x: XClient, params: dict, dry_run: bool) -> dict:
             if h12(ind or "") != qh:
                 rep["modified_locally"].append(("bioc", r["name"]))
                 continue
-            if sig == d["sig"]:
-                continue
+            need = mitre_needed(r.get("mitre_technique_id_and_name"), d)
             if enabled:
-                rep["update_available"].append(("bioc", r["name"]))
+                if sig != d["sig"]:
+                    rep["update_available"].append(("bioc", r["name"]))
+                if need:  # recreating an enabled BIOC would lose its exceptions and history: the analyst adds MITRE
+                    rep["mitre_pending"].append(("bioc", r["name"] + ": " + ", ".join(d["mitre"]["techniques"])))
+                continue
+            if sig == d["sig"] and not need:
                 continue
             # the BIOC update API refuses existing rule ids: a disabled BIOC is deleted and recreated
-            rep["updated"].append(("bioc", d["name"]))
+            rep["updated" if sig != d["sig"] else "mitre_updated"].append(("bioc", d["name"]))
             if not dry_run:
                 x.delete_bioc(r["name"])
         else:
@@ -371,12 +416,18 @@ def sync(tb: TBClient, x: XClient, params: dict, dry_run: bool) -> dict:
         # distinct names: XSIAM files the query of each correlation rule as a private library entry under the rule name
         lib = [{"xql_query_name": LIBRARY_PREFIX + tb_name(d["title"], d["uuid"], 72)[len(PREFIX):], "xql_query": d["query"]}
                for d in want if not missing_datasets(x, d["query"], ds_cache)]  # a query on a missing dataset is refused
-        current = {q.get("xql_query_name") for q in x.library() if str(q.get("xql_query_name", "")).startswith(LIBRARY_PREFIX)}
-        stale = sorted(current - {q["xql_query_name"] for q in lib})
-        rep["library"] = [f"{len(lib)} queries"] + ([f"{len(stale)} removed"] if stale else [])
+        current = {}
+        for q in x.library():
+            name = q.get("xql_query_name") or q.get("name") or ""
+            if name.startswith(LIBRARY_PREFIX):
+                current[name] = q.get("xql_query") or q.get("query_text") or ""
+        stale = sorted(set(current) - {q["xql_query_name"] for q in lib})
+        # XSIAM validates every query on insert (about 2 s each): send only new or changed ones, in small batches
+        todo = [q for q in lib if current.get(q["xql_query_name"]) != q["xql_query"]]
+        rep["library"] = [f"{len(lib)} queries", f"{len(todo)} written"] + ([f"{len(stale)} removed"] if stale else [])
         if not dry_run:
-            for i in range(0, len(lib), 50):
-                res = x.library_upsert(lib[i:i + 50])
+            for i in range(0, len(todo), LIBRARY_BATCH):
+                res = x.library_upsert(todo[i:i + LIBRARY_BATCH])
                 rep["errors"] += [f"library: {e}" for e in ((res.get("reply") or {}).get("errors") or [])]
             if stale:
                 x.library_delete(stale)

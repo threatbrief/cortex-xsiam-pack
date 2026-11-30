@@ -19,7 +19,7 @@ The design rule is simple: **the tenant pulls, Threat Brief never reaches in**. 
 ## Detection rules
 
 - Every rule is **created disabled**. Nothing in the pack ever enables a rule.
-- An **enabled** rule is never updated: a new version upstream is only reported (*update available*).
+- An **enabled** rule is never updated: a new version upstream is only reported (*update available*). The single exception is metadata: an enabled correlation rule without MITRE ATT&CK mapping receives it, and nothing else.
 - A rule whose **query you edited** is never updated, disabled or deleted: it is yours, and it is only reported (*modified locally*).
 - Objects without the Threat Brief marker (your own rules) are never read, changed or deleted.
 - Two cases **disable** an enabled correlation rule, never more: the rule was withdrawn upstream (it is disabled, not deleted), or the false positive threshold, only if you turn on `auto_disable_noisy` (off by default).

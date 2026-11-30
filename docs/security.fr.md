@@ -19,7 +19,7 @@ La règle de conception est simple : **le tenant tire les données, Threat Brief
 ## Règles de détection
 
 - Toute règle est **créée désactivée**. Rien dans le pack n'active jamais une règle.
-- Une règle **activée** n'est jamais mise à jour : une nouvelle version en amont est seulement signalée (*update available*).
+- Une règle **activée** n'est jamais mise à jour : une nouvelle version en amont est seulement signalée (*update available*). Seule exception, une métadonnée : une correlation rule activée sans mapping MITRE ATT&CK le reçoit, et rien d'autre.
 - Une règle dont **vous avez modifié la requête** n'est jamais mise à jour, désactivée ni supprimée : elle est à vous, et seulement signalée (*modified locally*).
 - Les objets sans le marqueur Threat Brief (vos propres règles) ne sont jamais lus, modifiés ni supprimés.
 - Deux cas **désactivent** une correlation rule activée, jamais davantage : la règle a été retirée en amont (elle est désactivée, pas supprimée), ou le seuil de faux positifs, seulement si vous activez `auto_disable_noisy` (désactivé par défaut).
