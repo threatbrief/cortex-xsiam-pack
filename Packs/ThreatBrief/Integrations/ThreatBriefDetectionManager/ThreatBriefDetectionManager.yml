@@ -52,6 +52,13 @@ configuration:
   type: 8
   required: false
   section: Collect
+- defaultvalue: 'true'
+  display: Keep the Threat Brief YARA rules up to date (Detection Rules, YARA)
+  additionalinfo: A YARA rule does nothing by itself, it is only used when you run a YARA scan and select it. The pack never starts a scan. Rules edited on the tenant are never replaced nor removed.
+  name: sync_yara
+  type: 8
+  required: false
+  section: Collect
 - defaultvalue: '1000'
   display: Review - alerts in 7 days above which a rule is reported as noisy
   name: noisy_hits

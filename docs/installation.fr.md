@@ -93,8 +93,17 @@ Pour un tenant où vous ne voulez pas lancer de script.
 ## Mise à jour
 
 - **Le contenu** (articles, indicateurs, règles) se met à jour seul : le collecteur toutes les 15 minutes, le flux toutes les heures, les règles chaque jour.
-- **Le pack et les dashboards** ne se mettent pas à jour seuls. La revue hebdomadaire signale qu'une nouvelle version existe. Téléchargez le nouvel installeur et relancez-le : il met le pack à niveau et fournit le nouveau fichier de dashboards. Vos règles activées, vos modifications de règles et le reste de votre contenu sont conservés.
-- **Les réglages des instances sont remis à zéro** par une nouvelle exécution de l'étape 4 : chaque réglage des quatre instances Threat Brief reprend sa valeur par défaut, hormis ceux que l'installeur écrit. Si vous en aviez changé un (actions du flux, historique, seuils de la revue), notez-le avant et remettez-le après.
+- **Le pack et les dashboards** ne se mettent pas à jour seuls, et rien n'installe une nouvelle version sans vous. La synchronisation quotidienne et la revue hebdomadaire signalent qu'une nouvelle version du pack ou des dashboards existe, avec la version installée et la version disponible.
+- **Pour mettre à jour**, téléchargez le dernier installeur depuis votre page de compte Threat Brief, vérifiez son SHA-256 avec celui de la release GitHub, et lancez-le sur le même tenant. Il détecte l'installation et passe en mode mise à jour :
+  - le pack est remplacé et ses trois playbooks sont adoptés de nouveau ;
+  - **les quatre instances gardent tous leurs réglages et leurs clés** ; un paramètre ajouté par la nouvelle version prend sa valeur par défaut ;
+  - les jobs gardent leur planification et leur propriétaire ;
+  - vos règles, activées ou modifiées, ne sont pas touchées ;
+  - la connexion à Threat Brief (étape 2) est facultative : connectez-vous seulement pour remplacer une clé expirée ou révoquée ;
+  - l'étape des dashboards indique s'il y a un nouveau fichier à importer.
+- Un pack plus ancien n'est jamais installé par-dessus un plus récent.
+- **Réparation.** Si une instance ne passe pas son test en mode mise à jour (clé expirée ou révoquée), revenez à l'étape 2, puis utilisez *Réécrire les réglages de connexion* : la clé Threat Brief, les URL et la clé du tenant de l'étape 1 sont réécrites, vos autres réglages restent.
+- La mise à jour depuis la 1.2.2 ou une version antérieure fonctionne de la même façon. Ces versions n'annoncent pas un nouveau pack : seul l'avis sur les dashboards y existe.
 
 ## Désinstallation
 

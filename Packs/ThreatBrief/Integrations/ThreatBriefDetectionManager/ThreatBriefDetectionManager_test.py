@@ -1,4 +1,5 @@
 import json
+import re
 
 import ThreatBriefDetectionManager as dm
 
@@ -8,7 +9,7 @@ class FakeTB:
         self._rules = rules
 
     def rules(self, days):
-        return {"rules": self._rules, "dashboards_version": "1.1.0"}
+        return dict({"rules": self._rules, "dashboards_version": "1.1.0", "yara": getattr(self, "yara", [])}, **getattr(self, "pack", {}))
 
 
 class FakeX:
@@ -64,6 +65,31 @@ class FakeX:
     def _id(self):
         self.next_id += 1
         return self.next_id
+
+    # YARA: mimics what the tenant does (one stored rule per name, text rewritten, a duplicate name fails the whole call)
+    def yara_rules(self):
+        return [dict(v) for v in getattr(self, "yara", {}).values()]
+
+    def yara_insert(self, contents):
+        self.yara = getattr(self, "yara", {})
+        self.yara_calls = getattr(self, "yara_calls", 0) + 1
+        found = [(n, t) for c in contents for n, t in dm.yara_split(c)[1]]
+        dup = [n for n, _ in found if n in self.yara]
+        if dup:
+            return {"added": [], "dropped": [], "error": "Duplicate rule names: " + ", ".join(dup)}
+        bad = [n for n, t in found if "INVALID" in t]
+        if bad and len(found) == len(bad):
+            return {"added": [], "dropped": [], "error": f"{len(bad)} rule(s) failed validation"}
+        for n, t in found:
+            if n not in bad:  # stored text: tabs, no blank line, spaces inside parentheses
+                stored = "\n".join("\t" + ln.strip() for ln in t.splitlines() if ln.strip()).replace("(0)", "( 0 )")
+                self.yara[n] = {"id": f"y{self._id()}", "name": n, "rule_content": stored, "origin": "public_api"}
+        return {"added": [n for n, _ in found if n not in bad], "dropped": bad, "error": ""}
+
+    def yara_delete(self, ids):
+        for n in [n for n, v in self.yara.items() if v["id"] in ids]:
+            self.yara.pop(n)
+        return {"status": "SUCCESS", "deleted_count": len(ids), "failed_deletions": []}
 
 
 def rule(uuid, target="correlation", q='dataset = x | filter a = "b"', title="Rule", level="high"):
@@ -261,3 +287,209 @@ def test_backfill_mitre_when_dataset_is_gone():
     x.gone = {"x"}  # dataset since removed: an update is still accepted
     dm.sync(FakeTB([dict(rule(U1), mitre=M3)]), x, P, False)
     assert cr["mitre_defs"] == M3["defs"] or next(r for r in x.cr.values() if U1[:8] in r["name"])["mitre_defs"] == M3["defs"]
+
+
+Y1 = """import "hash"
+// header comment
+rule TB_20261201_demo : tag1
+{
+    meta:
+        author = "Threat Brief (tlpclear.fr)"
+        description = "demo // not a comment"
+    strings:
+        $a = "http://evil.example/x" ascii   // trailing comment
+        $re = /https?:\\/\\/[a-z]{3,}\\.example\\//
+        $h = { 4D 5A /* inline */ 90 00 }
+    condition:
+        uint16(0) == 0x5A4D and any of them
+}
+"""
+Y2 = """rule TB_20261202_first { strings: $a = "one" condition: $a }
+
+rule TB_20261202_second
+{
+    meta:
+        description = "second"
+    strings:
+        $a = "two"
+    condition:
+        $a
+}
+"""
+PY = dict(P, sync_yara="true")
+
+
+def yara_setup(*contents):
+    tb = FakeTB([])
+    tb.yara = [{"uuid": u, "title": f"Y{i}", "content": c} for i, (u, c) in enumerate(zip((U1, U2, U3), contents))]
+    return tb, FakeX()
+
+
+def test_yara_text_helpers():
+    clean = dm.yara_strip(Y1)
+    assert "header comment" not in clean and "trailing comment" not in clean and "inline" not in clean
+    assert '"demo // not a comment"' in clean and '"http://evil.example/x"' in clean and "\\/\\/[a-z]" in clean
+    imports, rules = dm.yara_split(Y1)
+    assert imports == 'import "hash"' and [n for n, _ in rules] == ["TB_20261201_demo"]
+    assert [n for n, _ in dm.yara_split(Y2)[1]] == ["TB_20261202_first", "TB_20261202_second"]
+    marked, sig = dm.yara_mark(rules[0][1], U1)
+    assert f'tb = "{U1}:{sig}"' in marked and dm.h12(dm.yara_canon(marked)) == sig
+    # the signature survives what the tenant does to the text, and changes with the detection logic
+    rewritten = "\n".join("\t" + ln.strip() for ln in marked.splitlines()).replace("(0)", "( 0 )")
+    assert dm.h12(dm.yara_canon(rewritten)) == sig
+    assert dm.h12(dm.yara_canon(rewritten.replace("0x5A4D", "0x5A4E"))) != sig
+    one_line, sig2 = dm.yara_mark(dm.yara_split(Y2)[1][0][1], U2)  # a rule without a meta section gets one
+    assert "meta:" in one_line and dm.h12(dm.yara_canon(one_line)) == sig2
+
+
+def test_yara_is_on_by_default_and_can_be_turned_off():
+    for off in ("false", False, "False"):
+        tb, x = yara_setup(Y1)
+        rep = dm.sync(tb, x, dict(P, sync_yara=off), dry_run=False)
+        assert x.yara_rules() == [] and "yara" not in rep
+    for on in ({}, {"sync_yara": None}, {"sync_yara": ""}, {"sync_yara": True}, {"sync_yara": "true"}):  # absent on an older instance
+        tb, x = yara_setup(Y1)
+        rep = dm.sync(tb, x, dict(P, **on), dry_run=False)
+        assert [r["name"] for r in x.yara_rules()] == ["TB_20261201_demo"] and "yara" in rep
+
+
+def test_yara_sync_creates_and_is_idempotent():
+    tb, x = yara_setup(Y1, Y2)
+    dry = dm.sync(tb, x, PY, dry_run=True)
+    assert len([c for c in dry["created"] if c[0] == "yara"]) == 3 and x.yara_rules() == []
+    rep = dm.sync(tb, x, PY, dry_run=False)
+    assert sorted(r["name"] for r in x.yara_rules()) == ["TB_20261201_demo", "TB_20261202_first", "TB_20261202_second"]
+    assert not rep["errors"] and all(dm.yara_owner(r["rule_content"]) for r in x.yara_rules())
+    calls = x.yara_calls
+    again = dm.sync(tb, x, PY, dry_run=False)
+    assert x.yara_calls == calls and not [c for k in ("created", "updated", "deleted", "modified_locally") for c in again[k]]
+
+
+def test_yara_update_retire_and_local_edits():
+    tb, x = yara_setup(Y1, Y2)
+    dm.sync(tb, x, PY, dry_run=False)
+    x.yara["analyst_rule"] = {"id": "own", "name": "analyst_rule", "rule_content": "rule analyst_rule { condition: true }"}
+    # upstream changes the first rule, the analyst edits the second, the third is retired upstream
+    tb.yara[0]["content"] = Y1.replace("0x5A4D", "0x5A4E")
+    x.yara["TB_20261202_first"]["rule_content"] = x.yara["TB_20261202_first"]["rule_content"].replace('"one"', '"mine"')
+    tb.yara[1]["content"] = Y2.split("\n\n")[0].replace('"one"', '"upstream"')
+    old_id = x.yara["TB_20261201_demo"]["id"]
+    rep = dm.sync(tb, x, PY, dry_run=False)
+    assert ("yara", "TB_20261201_demo") in rep["updated"] and x.yara["TB_20261201_demo"]["id"] != old_id
+    assert "0x5A4E" in x.yara["TB_20261201_demo"]["rule_content"]
+    assert ("yara", "TB_20261202_first") in rep["modified_locally"] and '"mine"' in x.yara["TB_20261202_first"]["rule_content"]
+    assert ("yara", "TB_20261202_second") in rep["deleted"] and "TB_20261202_second" not in x.yara
+    assert "analyst_rule" in x.yara and not rep["errors"]
+    # a retired rule the analyst edited stays
+    tb.yara = [tb.yara[0]]
+    rep = dm.sync(tb, x, PY, dry_run=False)
+    assert "TB_20261202_first" in x.yara and ("yara", "TB_20261202_first (retired upstream)") in rep["modified_locally"]
+
+
+def test_yara_name_clash_and_invalid_rule_do_not_block_the_rest():
+    tb, x = yara_setup(Y1, Y2.replace('"two"', '"INVALID"'))
+    x.yara = {"TB_20261201_demo": {"id": "own", "name": "TB_20261201_demo", "rule_content": "rule TB_20261201_demo { condition: true }"}}
+    rep = dm.sync(tb, x, PY, dry_run=False)
+    assert x.yara["TB_20261201_demo"]["id"] == "own" and "TB_20261202_first" in x.yara and "TB_20261202_second" not in x.yara
+    assert any("not a Threat Brief rule" in e for e in rep["errors"]) and any("TB_20261202_second" in e for e in rep["errors"])
+
+
+def test_yara_failure_never_blocks_the_sync():
+    tb, x = yara_setup(Y1)
+    tb._rules = [rule(U3)]
+    x.yara_rules = lambda: (_ for _ in ()).throw(RuntimeError("HTTP 500"))
+    rep = dm.sync(tb, x, PY, dry_run=False)
+    assert ("correlation", dm.tb_name("Rule", U3)) in rep["created"] and any("yara: sync skipped" in e for e in rep["errors"])
+    # a key whose role does not cover YARA rules: reported once, not as an error
+    x.yara_rules = lambda: (_ for _ in ()).throw(RuntimeError("Error in API call [403] - Forbidden"))
+    rep = dm.sync(tb, x, PY, dry_run=False)
+    assert not rep["errors"] and "not allowed to manage YARA rules" in rep["yara"][0]
+
+
+def test_pack_version_matches_the_pack_metadata():
+    import os
+    meta = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "pack_metadata.json")))
+    assert dm.PACK_VERSION == meta["currentVersion"]
+
+
+def test_pack_update_notice(monkeypatch):
+    monkeypatch.setattr(dm, "PACK_VERSION", "1.2.3")
+    assert dm.pack_notice({}) is None and dm.pack_notice({"pack_version": "1.2.3", "pack_min_version": "1.1.0"}) is None
+    assert dm.pack_notice({"pack_version": "1.2.2"}) is None and dm.pack_notice({"pack_version": "soon"}) is None
+    level, msg = dm.pack_notice({"pack_version": "1.10.0", "pack_min_version": "1.1.0", "pack_url": "https://example.org/r"})
+    assert level == "info" and "1.10.0" in msg and "installed 1.2.3" in msg and "https://example.org/r" in msg
+    assert dm.pack_notice({"pack_version": "2.0.0", "pack_min_version": "1.3.0"})[0] == "error"
+    # an older service that does not publish the version yet: nothing is reported
+    tb, x = FakeTB([rule(U1)]), FakeX()
+    assert "pack_update" not in dm.sync(tb, x, P, dry_run=True)
+    tb.pack = {"pack_version": "1.3.0", "pack_min_version": "1.1.0"}
+    rep = dm.sync(tb, x, P, dry_run=True)
+    assert "1.3.0" in rep["pack_update"][0] and not rep["errors"]
+    tb.pack = {"pack_version": "2.0.0", "pack_min_version": "1.9.0"}
+    rep = dm.sync(tb, x, P, dry_run=True)
+    assert "pack_update" not in rep and "no longer supported" in rep["errors"][0]
+
+
+def test_yara_rules_survive_a_service_that_does_not_publish_them():
+    tb, x = yara_setup(Y1)
+    dm.sync(tb, x, PY, dry_run=False)
+    assert len(x.yara_rules()) == 1
+    rep = {k: [] for k in ("created", "updated", "deleted", "modified_locally", "errors")}
+    dm.sync_yara({"rules": []}, x, rep, False)  # no "yara" key at all
+    assert len(x.yara_rules()) == 1 and not rep["deleted"] and "not published" in rep["yara"][0]
+    dm.sync_yara({"yara": []}, x, rep, False)  # published and empty: the rule was withdrawn
+    assert x.yara_rules() == [] and rep["deleted"] == [("yara", "TB_20261201_demo")]
+
+
+def test_yara_marker_placement_and_refused_update_restores_the_previous_version():
+    for src in ('rule A { meta: author = "x" strings: $a = "meta: not this one" condition: $a }',
+                'rule A\n{\n    strings:\n        $a = "one"\n    condition:\n        $a\n}',
+                'rule A : t1 t2 {\n  meta:\n    author = "x"\n  condition:\n    true\n}'):
+        marked, sig = dm.yara_mark(dm.yara_split(src)[1][0][1], U1)
+        assert marked.count("meta") - src.count("meta") in (0, 1) and len(re.findall(r"\bmeta\s*:", dm.yara_strip(marked).split("strings")[0].split("condition")[0])) == 1
+        assert dm.h12(dm.yara_canon(marked)) == sig and marked.index("tb = ") < marked.index("condition")
+    import yara
+    for src in (Y1, Y2):
+        for name, text in dm.yara_split(src)[1]:
+            yara.compile(source=dm.yara_split(src)[0] + "\n" + dm.yara_mark(text, U1)[0])
+    tb, x = yara_setup(Y1)
+    dm.sync(tb, x, PY, dry_run=False)
+    before = x.yara["TB_20261201_demo"]["rule_content"]
+    tb.yara[0]["content"] = Y1.replace('"http://evil.example/x"', '"INVALID"')
+    rep = dm.sync(tb, x, PY, dry_run=False)
+    assert x.yara["TB_20261201_demo"]["rule_content"] == before
+    assert any("refused" in e or "failed validation" in e for e in rep["errors"]) and any("previous version was restored" in e for e in rep["errors"])
+
+
+def test_yara_ownership_is_strict_and_edits_inside_literals_are_seen():
+    marked, sig = dm.yara_mark(dm.yara_split(Y1)[1][0][1], U1)
+    assert dm.yara_owner(marked)[:2] == (U1, sig)
+    entry = f'tb = "{U1}:{sig}"'
+    body = 'strings:\n $a = "one two"\n $re = /a b+/\n condition:\n any of them\n}'
+    # the marker text anywhere else than a tb entry of the meta section does not make a rule ours
+    for foreign in (f'rule R {{\n // {entry}\n {body}', f'rule R {{\n /* meta: {entry} */\n {body}',
+                    f'rule R {{\n meta:\n  note = "{U1}:{sig}"\n  x{entry}\n {body}',
+                    f'rule R {{\n strings:\n  $tb = "{U1}:{sig}"\n condition:\n  $tb\n}}',
+                    f'rule R {{\n meta:\n  description = "meta: {entry}"\n {body}',
+                    f'rule R {{\n meta:\n  tb = "{U1}:short"\n {body}', "rule R { condition: true }", ""):
+        assert dm.yara_owner(foreign) is None, foreign
+    # spaces count inside a quoted string or a regular expression, nowhere else
+    ours, s1 = dm.yara_mark('rule R {\n meta:\n  author = "x"\n ' + body, U1)
+    assert dm.h12(dm.yara_canon(ours.replace("any of them", "any   of\n\tthem").replace("$a =", "$a   ="))) == s1
+    assert dm.h12(dm.yara_canon(ours.replace('"one two"', '"onetwo"'))) != s1
+    assert dm.h12(dm.yara_canon(ours.replace("/a b+/", "/ab+/"))) != s1
+    assert dm.h12(dm.yara_canon(ours.replace('author = "x"', 'author = "x y"'))) != s1
+    # an analyst edit that only removes a space in a string keeps the rule theirs, upstream change or not
+    tb, x = yara_setup('rule TB_edit {\n meta:\n  author = "x"\n ' + body)
+    dm.sync(tb, x, PY, dry_run=False)
+    x.yara["TB_edit"]["rule_content"] = x.yara["TB_edit"]["rule_content"].replace('"one two"', '"onetwo"')
+    tb.yara = []
+    rep = dm.sync(tb, x, PY, dry_run=False)
+    assert "TB_edit" in x.yara and not rep["deleted"] and rep["modified_locally"]
+
+
+def test_yara_split_sees_rules_declared_on_one_line_and_ignores_literals():
+    src = 'import "pe"\nrule A { strings: $a = "} rule Fake {" condition: $a } rule B { condition: true }\nprivate rule C { condition: true }'
+    imports, rules = dm.yara_split(src)
+    assert imports == 'import "pe"' and [n for n, _ in rules] == ["A", "B", "C"]
+    assert rules[0][1].endswith("condition: $a }") and rules[2][1].startswith("private rule C")

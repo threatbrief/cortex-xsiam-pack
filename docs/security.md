@@ -29,7 +29,8 @@ The design rule is simple: **the tenant pulls, Threat Brief never reaches in**. 
 
 - Reputation lookups (`!ip`, `!domain`…) read the local Threat Intel Management. **The values you look up are never sent to tlpclear.fr.**
 - Alert enrichment runs XQL in your tenant and writes a comment on your alert. Nothing about the alert leaves the tenant.
-- tlpclear.fr only sees, per key: which endpoint was called, when, and how many rows were returned (kept 90 days), plus the IP address of the caller in its web server logs (14 days).
+- tlpclear.fr only sees, per key: which endpoint was called, when, and how many rows were returned (kept 90 days), plus the IP address of the caller in its web server logs (14 days). From pack 1.2.3 the Detection Manager also sends its pack version (`User-Agent: ThreatBrief-Pack/<version>`), kept with the key to know which versions are in use.
+- **The pack is never updated remotely.** tlpclear.fr publishes the latest version number; the integration reports it and an administrator runs the installer. No integration downloads or installs code.
 
 ## No false indicators from the source
 
@@ -43,7 +44,7 @@ Threat Brief content links to tlpclear.fr and to source articles everywhere. To 
 | Key | Where it is stored | Advice |
 | --- | --- | --- |
 | `tbk_` (Threat Brief) | Hashed (SHA-256) on tlpclear.fr; in clear in the three instances that call tlpclear.fr | One key per tenant; an expiry date; revoke it on tlpclear.fr/account when a tenant goes away |
-| Cortex XSIAM key | The Detection Manager instance | A dedicated key and role, limited to detection rules, BIOCs, the XQL library, XQL queries and alert updates if your tenant allows it; an expiry date |
+| Cortex XSIAM key | The Detection Manager instance | A dedicated key and role, limited to detection rules, BIOCs, YARA rules, the XQL library, XQL queries and alert updates if your tenant allows it (without YARA rules in the role, the sync reports that it leaves them aside and does the rest); an expiry date |
 
 Instance credentials are stored by Cortex XSIAM like any integration credential and are not shown back in the UI.
 

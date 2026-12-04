@@ -66,6 +66,23 @@ Nothing ever enables a rule.
 
 A rule that queries a dataset your tenant does not have is not created; the sync reports it as *waiting for data source* and creates it on its own once the dataset exists. A rule refused because a field is unknown on your tenant is reported as *not applicable*, not as an error.
 
+## YARA rules
+
+On by default, like the XQL library. *Keep the Threat Brief YARA rules up to date* (`sync_yara`) on the Detection Manager instance turns it off; the rules already on the tenant then stay as they are.
+
+Threat Brief publishes a YARA rule when a source describes a file artefact (a loader, a web shell, a trojanised package). The sync keeps the rules of the last 90 days in **Detection Rules, YARA**, named `TB_<date>_<subject>`. A YARA rule does nothing by itself: Cortex XSIAM uses it when you run a scan (**YARA, Scan Results, Scan**) and select it, with the endpoints and the scope you choose. The pack never starts a scan.
+
+Cortex XSIAM has no update call for a YARA rule and rewrites the text it stores (comments and `import` lines removed, layout changed). The sync therefore marks each rule in its `meta` section, `tb = "<id>:<signature>"`, and computes the signature on a form of the rule that ignores layout and comments.
+
+| State on the tenant | New version upstream | Rule withdrawn upstream, or older than 90 days |
+| --- | --- | --- |
+| Threat Brief rule, untouched | Replaced (deleted and created again) | Deleted |
+| Threat Brief rule you edited | **Not changed**, reported as *modified locally* | Not changed (the edit makes it yours) |
+| A rule of yours with the same name, without the marker | **Not changed**, reported as an error | |
+| Any other YARA rule | Never read, changed or deleted | |
+
+A failure of the YARA calls is reported in the sync and never stops the rest of it.
+
 ## Weekly review
 
 The job **Threat Brief - Detection Review** writes a report in its War Room every Monday:
@@ -78,7 +95,7 @@ The job **Threat Brief - Detection Review** writes a report in its War Room ever
 | Auto-disabled | Correlation rules disabled for false positives, only when `auto_disable_noisy` is on |
 | Broken | Queries the tenant no longer accepts. Up to 25 queries are validated per run; a valid query is not checked again until it changes. |
 | Not applicable | Rules whose data source the tenant does not collect |
-| Info | Counts, and a notice when new dashboards exist upstream (compared with the `dashboards_version` of the instance) |
+| Info | Counts, a notice when new dashboards exist upstream (compared with the `dashboards_version` of the instance), and a notice when a newer pack exists (installed and available version). The daily sync reports the same pack notice as *pack update* |
 
 ## Alert enrichment
 
@@ -101,6 +118,7 @@ The job **Threat Brief - Alert Enrichment** runs every hour. For each new alert 
 | `daily_days` | 30 | Daily rules older than this are withdrawn |
 | `sync_bioc` | true | Create BIOCs for simple endpoint rules; otherwise correlation rules only |
 | `sync_library` | true | Keep the `TB XQL - ` library queries up to date |
+| `sync_yara` | true | Keep the Threat Brief YARA rules up to date in Detection Rules, YARA (see below) |
 | `noisy_hits`, `fp_rate`, `fp_min` | 1000, 0.5, 5 | Review thresholds |
 | `auto_disable_noisy` | false | Disable an enabled correlation rule above the false positive threshold |
 | `dashboards_version` | written by the installer | Installed dashboards version, for the update notice |

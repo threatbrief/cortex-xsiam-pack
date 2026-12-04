@@ -2,6 +2,24 @@
 
 Release notes of the Threat Brief content pack, newest first.
 
+## 1.2.3
+
+### Integrations
+
+#### Threat Brief Detection Manager
+
+- **YARA rules.** The Detection Manager now keeps the Threat Brief YARA rules of the last 90 days in Detection Rules, YARA: a rule is created, replaced when Threat Brief changes it, removed when Threat Brief withdraws it. A YARA rule does nothing by itself: it is only used when you run a YARA scan and select it, and the pack never starts a scan. On by default, like the XQL library; the parameter *Keep the Threat Brief YARA rules up to date* turns it off.
+- A Threat Brief YARA rule carries `tb = "<id>:<signature>"` in its `meta` section. A rule you edited, and any YARA rule without this marker, is never replaced nor removed: it is reported.
+- **New pack version notice.** The daily sync and the weekly review now report when a newer Threat Brief pack exists, with the installed and the available version. Before this version only new dashboards were announced.
+- The Detection Manager sends its pack version to tlpclear.fr in its `User-Agent` header, with the calls it already makes. Nothing else about the tenant is sent.
+
+### Installer
+
+- **Update mode.** Run on a tenant where Threat Brief is already installed, the installer replaces the pack and keeps what is yours: every setting and key of the four instances, the jobs with their schedule and owner, the rules. The Threat Brief sign-in (step 2) is then optional. A parameter added by the new version takes its default value.
+- An older pack is never installed over a newer one.
+- The installed dashboards version is recorded when you confirm the import, and the dashboards step tells you when there is nothing to import.
+- Repair: when an instance does not pass its test, *Write the connection settings again* replaces the Threat Brief key, the URLs and the tenant key of an existing instance. Earlier versions left a stored key in place when the installer was run again.
+
 ## 1.2.2
 
 ### Integrations

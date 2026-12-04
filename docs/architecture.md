@@ -52,7 +52,7 @@ The Detection Manager is the only component that calls the Cortex XSIAM public A
 | --- | --- | --- |
 | `GET /api/v1/xsiam/{stream}` | Event Collector | Rows of `news`, `vulns`, `iocs`, `artifacts` or `detections`, oldest first, with `next_cursor` and `has_more`. Parameters: `cursor`, `since` (first fetch), `limit` (up to 1,000). |
 | `GET /api/v1/xsiam/tim` | Feed | Snapshot of the active indicators with their action, validity, campaigns, actors and source articles |
-| `GET /api/v1/xsiam/rules` | Detection Manager | Current detection rules, each with a stable id, a signature of its content, its target (`correlation` or `bioc`), its query and severity; and the current dashboards version |
+| `GET /api/v1/xsiam/rules` | Detection Manager | Current detection rules, each with a stable id, a signature of its content, its target (`correlation` or `bioc`), its query and severity; the current YARA rules (`yara`); the current dashboards version; the latest and the minimum supported pack version |
 | `GET /api/v1/xsiam/schema` | Diagnostics | Schema version, dataset names and row counts |
 
 Authentication: `Authorization: Bearer tbk_…`. Limits: 60 requests per minute per key, 5 active keys per account. Keys are created on [tlpclear.fr/account](https://tlpclear.fr/account) and can expire after 30, 90 or 365 days, or never. The server keeps only the SHA-256 of a key.

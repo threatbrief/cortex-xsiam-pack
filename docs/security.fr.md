@@ -29,6 +29,8 @@ La règle de conception est simple : **le tenant tire les données, Threat Brief
 
 - Les recherches de réputation (`!ip`, `!domain`…) lisent le Threat Intel Management local. **Les valeurs recherchées ne sont jamais envoyées à tlpclear.fr.**
 - L'enrichissement des alertes exécute du XQL dans votre tenant et écrit un commentaire sur votre alerte. Rien de l'alerte ne sort du tenant.
+- **Le pack n'est jamais mis à jour à distance.** tlpclear.fr publie le numéro de la dernière version ; l'intégration le signale et un administrateur lance l'installeur. Aucune intégration ne télécharge ni n'installe de code.
+- À partir du pack 1.2.3, le Detection Manager envoie aussi sa version (`User-Agent: ThreatBrief-Pack/<version>`), gardée avec la clé pour savoir quelles versions sont en service.
 - tlpclear.fr ne voit, par clé, que l'endpoint appelé, l'heure et le nombre de lignes renvoyées (conservés 90 jours), plus l'adresse IP de l'appelant dans les journaux du serveur web (14 jours).
 
 ## Pas de faux indicateurs venus de la source
@@ -43,7 +45,7 @@ Le contenu Threat Brief contient partout des liens vers tlpclear.fr et vers les 
 | Clé | Où elle est stockée | Conseil |
 | --- | --- | --- |
 | `tbk_` (Threat Brief) | Hachée (SHA-256) sur tlpclear.fr ; en clair dans les trois instances qui appellent tlpclear.fr | Une clé par tenant ; une date d'expiration ; révoquez-la sur tlpclear.fr/account quand un tenant disparaît |
-| Clé Cortex XSIAM | L'instance du Detection Manager | Une clé et un rôle dédiés, limités aux règles de détection, aux BIOC, à la bibliothèque XQL, aux requêtes XQL et à la mise à jour des alertes si votre tenant le permet ; une date d'expiration |
+| Clé Cortex XSIAM | L'instance du Detection Manager | Une clé et un rôle dédiés, limités aux règles de détection, aux BIOC, aux règles YARA, à la bibliothèque XQL, aux requêtes XQL et à la mise à jour des alertes si votre tenant le permet (sans les règles YARA dans le rôle, la synchronisation signale qu'elle les laisse de côté et fait le reste) ; une date d'expiration |
 
 Les identifiants des instances sont stockés par Cortex XSIAM comme ceux de toute intégration et ne sont pas réaffichés dans l'interface.
 

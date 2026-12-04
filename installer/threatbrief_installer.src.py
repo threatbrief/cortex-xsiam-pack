@@ -14,7 +14,10 @@ assistant on 127.0.0.1, opens it in your browser and guides you through the inst
   7. jobs (daily sync, weekly review, hourly enrichment) and first synchronisation of the detection rules.
 
 Nothing is ever enabled: every detection rule is created disabled. The keys stay in memory on this computer and are
-only sent to your tenant and to tlpclear.fr. Run it again at any time to repair or update an installation.
+only sent to your tenant and to tlpclear.fr.
+
+Update: run a newer installer on a tenant where Threat Brief is already installed. It replaces the pack and keeps what
+is yours: the settings and keys of the four instances, the jobs and their schedule, your rules. Step 2 is then optional.
 """
 from __future__ import annotations
 
@@ -178,6 +181,22 @@ def log(msg: str) -> None:
     print(line, flush=True)
 
 
+def ver(v) -> tuple:
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", str(v or "").strip())
+    return tuple(int(x) for x in m.groups()) if m else ()
+
+
+def installed_state(t: Tenant) -> dict:
+    """What Threat Brief already has on the tenant: pack version, instances, jobs, dashboards version of the instance."""
+    packs = t.ok("GET", "/xsoar/contentpacks/metadata/installed")
+    r = t.ok("POST", "/xsoar/settings/integration/search", {"size": 1000})
+    inst = {i.get("brand"): i for i in reversed(r.get("instances") or []) if i.get("brand") in INSTANCES}
+    dm = inst.get("ThreatBriefDetectionManager") or {}
+    dash = next((d.get("value") for d in dm.get("data") or [] if d.get("name") == "dashboards_version"), None)
+    return {"pack": next((p.get("currentVersion") for p in packs if p.get("id") == "ThreatBrief"), None),
+            "instances": sorted(inst), "jobs": sorted(set(_jobs_by_name(t)) & {j[0] for j in JOBS}), "dashboards": dash or None}
+
+
 def need_tenant() -> Tenant:
     t = STATE.get("tenant")
     if not t:
@@ -231,12 +250,23 @@ def step_check(body: dict) -> dict:
         return f"{len(users)} users"
     check("Users (job owner)", get_users, perm)
     ok = all(c["ok"] for c in checks)
+    found = {"pack": None, "instances": [], "jobs": [], "dashboards": None}
     if ok:
         STATE["tenant"] = t
         STATE["done"].add("tenant")
         log(f"tenant {t.api} connected ({info.get('version')})")
+        try:
+            found = installed_state(t)
+        except Exception as exc:  # noqa: BLE001
+            log(f"existing installation not read: {exc}")
+    # update: the pack and the four instances are there. Anything less is an installation to finish or repair.
+    update = bool(found["pack"]) and len(found["instances"]) == len(INSTANCES)
+    STATE["update"], STATE["found"] = update, found
+    if update:
+        log(f"Threat Brief {found['pack']} found: update to {VERSION}, settings kept")
     users.sort(key=lambda u: (u["role"] not in ("Account Admin", "Instance Administrator"), u["email"]))
-    return {"ok": ok, "checks": checks, "users": users, "ui": t.ui}
+    return {"ok": ok, "checks": checks, "users": users, "ui": t.ui, "update": update, "found": found, "version": VERSION,
+            "dashboards_version": DASHBOARDS_VERSION, "newer": bool(ver(found["pack"]) > ver(VERSION))}
 
 
 def step_device_start(body: dict) -> dict:
@@ -288,6 +318,11 @@ def step_tbk_manual(body: dict) -> dict:
 
 def step_pack(body: dict) -> dict:
     t = need_tenant()
+    before = next((p.get("currentVersion") for p in t.ok("GET", "/xsoar/contentpacks/metadata/installed")
+                   if p.get("id") == "ThreatBrief"), None)
+    if ver(before) > ver(VERSION):
+        raise RuntimeError(f"Threat Brief {before} is installed and this installer carries {VERSION}: download the latest "
+                           f"installer on {TB_URL}/account, an older pack is never installed over a newer one")
     content = base64.b64decode(PACK_ZIP_B64)
     raw, ctype = multipart({"skipVerify": "true", "skipValidation": "true"},
                            {"file": (f"ThreatBrief-{VERSION}.zip", content, "application/zip")})
@@ -296,7 +331,7 @@ def step_pack(body: dict) -> dict:
     if status not in (200, 201):
         raise RuntimeError(f"pack upload refused ({status}): {r}")
     installed = t.ok("GET", "/xsoar/contentpacks/metadata/installed")
-    ver = next((p.get("currentVersion") for p in installed if p.get("id") == "ThreatBrief"), None)
+    now = next((p.get("currentVersion") for p in installed if p.get("id") == "ThreatBrief"), None)
     for pb in PLAYBOOKS:  # playbooks of a pack must be adopted before a job can run them
         t.ok("PUT", "/xsoar/cm/playbook/adopt/ThreatBrief/" + urllib.parse.quote(pb), {})
     for _ in range(15):
@@ -305,22 +340,35 @@ def step_pack(body: dict) -> dict:
             break
         time.sleep(3)
     STATE["done"].add("pack")
-    log(f"pack ThreatBrief {ver} installed, playbooks adopted")
-    return {"ok": True, "version": ver}
+    log(f"pack ThreatBrief {now} installed{f' (was {before})' if before and before != now else ''}, playbooks adopted")
+    return {"ok": True, "version": now, "previous": before}
 
 
 def _instance_body(conf: dict, name: str, values: dict, existing: dict | None) -> dict:
+    """Instance to save. On an existing instance every setting keeps its current value, a stored secret included (the
+    tenant never returns it: the value goes back untouched, passwordChanged false). Only `values` are written, and a
+    parameter the instance does not know yet takes its default."""
+    current = {d.get("name"): d for d in (existing or {}).get("data") or []}
     data = []
     for p in conf["configuration"]:
         d = dict(p)
-        v = values.get(p["name"], p.get("defaultValue", ""))
-        d["value"], d["hasvalue"] = v, v not in ("", None)
+        if p["name"] in values:
+            v = values[p["name"]]
+            d["value"], d["hasvalue"] = v, v not in ("", None)
+        elif p["name"] in current:
+            d["value"], d["hasvalue"] = current[p["name"]].get("value"), bool(current[p["name"]].get("hasvalue"))
+        else:
+            v = p.get("defaultValue", "")
+            d["value"], d["hasvalue"] = v, v not in ("", None)
         data.append(d)
     body = {"name": name, "brand": conf["id"], "category": conf.get("category", ""), "configuration": conf, "data": data,
             "enabled": "true", "engine": "", "engineGroup": "", "isIntegrationScript": True, "version": -1,
             "propagationLabels": ["all"], "incomingMapperId": "", "outgoingMapperId": "", "mappingId": "", "isLongRunning": False}
     if existing:
-        body["id"], body["version"] = existing["id"], existing.get("version", -1)
+        body["id"], body["version"], body["name"] = existing["id"], existing.get("version", -1), existing.get("name") or name
+        for k in ("enabled", "engine", "engineGroup", "propagationLabels", "incomingMapperId", "outgoingMapperId", "mappingId"):
+            if existing.get(k) not in (None, ""):
+                body[k] = existing[k]
     return body
 
 
@@ -341,38 +389,58 @@ def _exclude_tlpclear(t: Tenant) -> None:
         log(f"exclusion list {e['value']}: {'added' if st == 200 else f'not added ({st})'}")
 
 
-def step_instances(body: dict) -> dict:
-    t = need_tenant()
-    if not STATE.get("tbk"):
-        raise RuntimeError("step 2 first: Threat Brief key")
+def _instances(t: Tenant) -> tuple[dict, dict]:
     r = t.ok("POST", "/xsoar/settings/integration/search", {"size": 1000})
-    confs = {c["id"]: c for c in r.get("configurations") or []}
     by_brand: dict = {}
     for i in r.get("instances") or []:
         by_brand.setdefault(i.get("brand"), i)
-    cred = lambda pw, ident="": {"identifier": ident, "password": pw, "credential": "", "passwordChanged": False}  # noqa: E731
-    values = {
-        "ThreatBriefEventCollector": {"credentials": cred(STATE["tbk"]), "isFetchEvents": True, "url": TB_URL},
-        "Threat Brief Feed": {"credentials": cred(STATE["tbk"]), "feed": True, "url": TB_URL},
-        "ThreatBriefDetectionManager": {"credentials": cred(STATE["tbk"]), "url": TB_URL, "xsiam_url": t.api,
-                                        "xsiam_credentials": cred(t.key, t.key_id), "dashboards_version": DASHBOARDS_VERSION},
-        "ThreatBriefReputation": {},
-    }
+    return {c["id"]: c for c in r.get("configurations") or []}, by_brand
+
+
+def step_instances(body: dict) -> dict:
+    """Creates the missing instances and keeps the existing ones as they are. `rewrite` (repair) writes the connection
+    settings of the existing instances again: Threat Brief key, URLs, tenant key of step 1."""
+    t = need_tenant()
+    confs, by_brand = _instances(t)
+    rewrite = bool(body.get("rewrite"))
+    if not STATE.get("tbk") and (rewrite or any(b not in by_brand for b in INSTANCES)):
+        raise RuntimeError("step 2 first: Threat Brief key")
+    tbk = STATE.get("tbk")
+
+    def full(brand: str, replace: bool) -> dict:
+        # on an existing instance the tenant only replaces a stored secret when passwordChanged is true
+        cred = lambda pw, ident="": {"identifier": ident, "password": pw, "credential": "", "passwordChanged": replace}  # noqa: E731
+        return {
+            "ThreatBriefEventCollector": {"credentials": cred(tbk), "isFetchEvents": True, "url": TB_URL},
+            "Threat Brief Feed": {"credentials": cred(tbk), "feed": True, "url": TB_URL},
+            "ThreatBriefDetectionManager": {"credentials": cred(tbk), "url": TB_URL, "xsiam_url": t.api,
+                                            "xsiam_credentials": cred(t.key, t.key_id), "dashboards_version": DASHBOARDS_VERSION},
+            "ThreatBriefReputation": {},
+        }[brand]
     _exclude_tlpclear(t)
     out = []
     for brand, name in INSTANCES.items():
         conf = confs.get(brand)
         if not conf:
             raise RuntimeError(f"integration {brand} not found: run step 3 again")
-        inst = t.ok("PUT", "/xsoar/settings/integration", _instance_body(conf, name, values[brand], by_brand.get(brand)))
+        existing = by_brand.get(brand)
+        if not existing:
+            values, what = full(brand, False), "created"
+        elif rewrite:
+            values, what = full(brand, True), "connection settings written again"
+            values.pop("dashboards_version", None)
+        else:  # an existing instance keeps everything; a Threat Brief key given at step 2 replaces the stored one
+            values = {k: v for k, v in full(brand, True).items() if k == "credentials"} if tbk else {}
+            what = "kept, Threat Brief key replaced" if values else "kept"
+        inst = t.ok("PUT", "/xsoar/settings/integration", _instance_body(conf, name, values, existing))
         status, test = t.call("POST", "/xsoar/settings/integration/test", inst)
         good = status == 200 and isinstance(test, dict) and test.get("success")
-        out.append({"name": inst.get("name", name), "ok": bool(good),
-                    "detail": "" if good else (test.get("message") if isinstance(test, dict) else str(test))[:300]})
-        log(f"instance {name}: {'test OK' if good else 'test failed'}")
+        out.append({"name": inst.get("name", name), "ok": bool(good), "what": what,
+                    "detail": what if good else (test.get("message") if isinstance(test, dict) else str(test))[:300]})
+        log(f"instance {name}: {what}, {'test OK' if good else 'test failed'}")
     if all(o["ok"] for o in out):
         STATE["done"].add("instances")
-    return {"ok": all(o["ok"] for o in out), "instances": out}
+    return {"ok": all(o["ok"] for o in out), "instances": out, "can_rewrite": bool(tbk)}
 
 
 def step_data(body: dict) -> dict:
@@ -395,14 +463,25 @@ def _jobs_by_name(t: Tenant) -> dict:
 def step_jobs(body: dict) -> dict:
     t = need_tenant()
     owner = (body.get("owner") or "").strip()
-    if not owner:
+    existing = _jobs_by_name(t)
+    reset = bool(body.get("reset"))
+    for name, playbook, *_ in JOBS:  # a job of yours that only shares the name: never rewritten
+        other = (existing.get(name) or {}).get("playbookId")
+        if other and other != playbook:
+            raise RuntimeError(f"a job named \"{name}\" already exists on the tenant and runs another playbook ({other}): "
+                               "rename or delete it, then run this step again. It was not changed.")
+    if not owner and (reset or any(name not in existing for name, *_ in JOBS)):
         raise RuntimeError("choose the owner of the jobs")
     STATE["owner"] = owner
-    existing = _jobs_by_name(t)
     start = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     out = []
     for name, playbook, cron, desc in JOBS:
         j = dict(existing.get(name) or {})
+        if j and not reset:  # already there: schedule and owner stay as you set them
+            STATE["job_ids"][name] = j.get("id")
+            out.append({"name": name, "cron": j.get("cron") or cron, "next": j.get("nextRunTime"), "kept": True})
+            log(f"job {name} kept ({j.get('cron')}, owner {j.get('owner')})")
+            continue
         j.update({"name": name, "playbookId": playbook, "type": "Job", "owner": owner, "scheduled": True, "cronView": True,
                   "cron": cron, "recurrent": True, "startDate": j.get("startDate") or start, "timezone": "UTC",
                   "tags": ["threatbrief"], "shouldTriggerNew": True, "closePrevRun": True, "notifyOwner": False,
@@ -473,6 +552,17 @@ def step_counts(body: dict) -> dict:
 def step_dashboards_done(body: dict) -> dict:
     STATE["done"].add("dashboards")
     log("dashboards imported (confirmed by the user)")
+    try:  # the weekly review compares this value with the version published by Threat Brief
+        t = need_tenant()
+        confs, by_brand = _instances(t)
+        dm = by_brand.get("ThreatBriefDetectionManager")
+        cur = next((d.get("value") for d in (dm or {}).get("data") or [] if d.get("name") == "dashboards_version"), None)
+        if dm and cur != DASHBOARDS_VERSION:
+            t.ok("PUT", "/xsoar/settings/integration", _instance_body(confs["ThreatBriefDetectionManager"], dm.get("name"),
+                                                                    {"dashboards_version": DASHBOARDS_VERSION}, dm))
+            log(f"Detection Manager: dashboards version {cur} -> {DASHBOARDS_VERSION}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"dashboards version not recorded: {exc}")
     return {"ok": True}
 
 

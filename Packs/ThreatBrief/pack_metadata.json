@@ -2,7 +2,7 @@
     "name": "Threat Brief",
     "description": "Daily cyber threat intelligence from Threat Brief (tlpclear.fr): editions, vulnerabilities, indicators, software artifacts and detection rules as Cortex XSIAM datasets, a TIM feed, and a Detection Manager that keeps Threat Brief correlation rules, XQL BIOCs and XQL library queries up to date, always disabled until an analyst enables them. Install it with the Threat Brief installer.",
     "support": "community",
-    "currentVersion": "1.2.2",
+    "currentVersion": "1.2.3",
     "author": "Threat Brief",
     "url": "https://tlpclear.fr",
     "email": "",

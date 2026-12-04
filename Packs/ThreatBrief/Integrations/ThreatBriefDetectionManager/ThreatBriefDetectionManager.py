@@ -19,6 +19,8 @@ Keeps the Threat Brief detection content of the tenant up to date, without ever 
 
 Ownership: an object belongs to Threat Brief when its description (rules) or comment (BIOCs) carries the marker
 [tb:<uuid>:<sig>:<qhash>]. Objects without the marker are never read, changed or deleted.
+YARA rules (on by default, like the XQL library): a YARA rule does nothing until an analyst selects it in a YARA scan, so
+keeping them up to date activates nothing. A Threat Brief YARA rule carries tb = "<uuid>:<sig>" in its meta section.
 """
 
 MARK_RE = re.compile(r"\[tb:([0-9a-f-]{36}):([0-9a-f]{12}):([0-9a-f]{12})\]")
@@ -28,6 +30,10 @@ LIBRARY_PREFIX = "TB XQL - "
 DATASET_RE = re.compile(r"\bdataset\s*(?:=\s*([\w.]+)|in\s*\(([^)]*)\))", re.I)
 NOT_APPLICABLE = re.compile(r"unknown field|dataset[s]? not found|unknown dataset|does not exist", re.I)
 LIBRARY_TAG = "ThreatBrief"
+YARA_MARK_VALUE = re.compile(r'"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):([0-9a-f]{12})"')
+YARA_META_ENTRY = re.compile(r'\s*([A-Za-z_]\w*)\s*=\s*("(?:[^"\\\n]|\\.)*"|true|false|-?\d+)')
+YARA_RULE_RE = re.compile(r"(?m)(?:^|(?<=\}))[ \t]*((?:(?:private|global)[ \t]+)*rule[ \t]+([A-Za-z_]\w*))")
+YARA_BATCH = 10
 CR_FIELDS = ["rule_id", "name", "severity", "xql_query", "is_enabled", "description", "action", "dataset", "alert_name",
              "alert_category", "alert_type", "alert_description", "alert_domain", "alert_fields", "execution_mode",
              "search_window", "simple_schedule", "timezone", "crontab", "suppression_enabled", "suppression_duration",
@@ -35,6 +41,7 @@ CR_FIELDS = ["rule_id", "name", "severity", "xql_query", "is_enabled", "descript
              "drilldown_query_timeframe", "mapping_strategy", "lookup_mapping"]
 CORE_RULES: list[dict] = json.loads(r'''[{"uuid":"43ec0294-4350-564f-98a7-2bfaf399882d","name":"TB - Core - Endpoint connection to a Threat Brief IP","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter event_type = ENUM.NETWORK and action_remote_ip != null | fields _time, agent_id, agent_hostname, action_remote_ip, action_remote_port, actor_process_image_name, actor_process_image_path, actor_process_image_sha256, actor_process_command_line, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and ip != null | fields ip, action, confidence, campaigns, tb_ioc_score, primary_source, tb_url) as tb tb.ip = action_remote_ip | comp count() as connections, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, action_remote_ip, actor_process_image_name, actor_process_image_path, actor_process_image_sha256, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"An endpoint opened a network connection to an IP address listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Endpoint connection to a Threat Brief IP","alert_category":"INFILTRATION","alert_type":null,"alert_description":"An endpoint opened a network connection to an IP address listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":"actor_process_image_path","actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":"actor_process_image_sha256","agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":"action_remote_ip","action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0011 - Command and Control":["T1071 - Application Layer Protocol"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"993f690d-b86d-5d7e-be90-4ef2fece5533","name":"TB - Core - DNS query for a Threat Brief domain","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter dns_query_name != null | alter qname = lowercase(dns_query_name) | fields _time, agent_id, agent_hostname, qname, actor_process_image_name, actor_process_image_path, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and domain != null | fields domain, action, confidence, campaigns, tb_ioc_score, primary_source, tb_url) as tb tb.domain = qname | comp count() as queries, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, qname, actor_process_image_name, actor_process_image_path, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"An endpoint resolved a domain listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - DNS query for a Threat Brief domain","alert_category":"INFILTRATION","alert_type":null,"alert_description":"An endpoint resolved a domain listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":"actor_process_image_path","actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id","dns_query_name":"qname"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0011 - Command and Control":["T1071.004 - Application Layer Protocol: DNS"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"4bc6d312-a6b7-5630-a2db-fcb75933cbb5","name":"TB - Core - Process with a Threat Brief file hash","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter event_type = ENUM.PROCESS and action_process_image_sha256 != null | alter sha = lowercase(action_process_image_sha256) | fields _time, agent_id, agent_hostname, sha, action_process_image_name, action_process_image_path, action_process_image_command_line, actor_process_image_name, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter malware = json_extract_scalar_array(malware, \"$\"), campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and sha256 != null | fields sha256, action, campaigns, malware, tb_ioc_score, primary_source, tb_url) as tb tb.sha256 = sha | comp count() as executions, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, sha, action_process_image_name, action_process_image_path, actor_process_image_name, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"A process whose SHA-256 is listed as active by Threat Brief started on an endpoint. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Process with a Threat Brief file hash","alert_category":"DROPPER","alert_type":null,"alert_description":"A process whose SHA-256 is listed as active by Threat Brief started on an endpoint.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id","action_process_image_sha256":"sha","action_process_image_name":"action_process_image_name","action_process_image_path":"action_process_image_path"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0002 - Execution":["T1204 - User Execution"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"96ccc169-6f31-5f03-a1cc-94c13d0bcd1b","name":"TB - Core - Reported software artifact installed (Cortex AES)","severity":"SEV_040_HIGH","xql_query":"dataset = koi_koi_raw | filter source_log_type = \"Audit\" and type = \"extensions\" and action in (\"installed\", \"updated\") | alter koi_join_key = lowercase(concat(coalesce(marketplace, platform), \":\", if(marketplace in (\"vsc\", \"cursor\"), object_name, object_id))) | join type = inner (dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | filter koi_join_key != null and aes_action = \"block\" | fields koi_join_key, artifact_version, artifact_status, incident_category, tb_url) as tb tb.koi_join_key = koi_join_key | filter artifact_version = null or artifact_version = item_version | comp count() as events, max(_time) as last_time by hostname, platform, marketplace, object_name, item_version, artifact_status, incident_category, tb_url","description":"Cortex AES sees, on an endpoint, a package, extension, MCP server or model reported as malicious or compromised by Threat Brief. Requires the Cortex AES (Koi) data source. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Reported software artifact installed (Cortex AES)","alert_category":"DROPPER","alert_type":null,"alert_description":"Cortex AES sees, on an endpoint, a package, extension, MCP server or model reported as malicious or compromised by Threat Brief. Requires the Cortex AES (Koi) data source.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":null,"actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":null},"execution_mode":"SCHEDULED","search_window":"1 hours","simple_schedule":null,"timezone":"UTC","crontab":"0 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["hostname"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0001 - Initial Access":["T1195 - Supply Chain Compromise"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"593eaa0b-179e-5dd5-9c96-6d8780fcecab","name":"TB - Core - Exploited CVE present on assets","severity":"SEV_030_MEDIUM","xql_query":"dataset = va_cves | filter affected_hosts_count > 0 | fields cve_id, name, severity, affected_hosts_count, affected_hosts, affected_products | join type = inner (dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | filter exploitation_status = \"exploited\" or kev = true | fields cve_id as tb_cve, kev, kev_due_date, kev_overdue, epss_score, risk_score_tb, tb_url) as tb tb.tb_cve = cve_id | fields cve_id, name, severity, affected_hosts_count, affected_products, kev, kev_due_date, kev_overdue, epss_score, risk_score_tb, tb_url","description":"A CVE that Threat Brief reports as exploited (or listed in CISA KEV) affects assets in the vulnerability assessment data of the tenant. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Exploited CVE present on assets","alert_category":"OTHER","alert_type":null,"alert_description":"A CVE that Threat Brief reports as exploited (or listed in CISA KEV) affects assets in the vulnerability assessment data of the tenant.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":null,"actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":null,"action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":null},"execution_mode":"SCHEDULED","search_window":"1 days","simple_schedule":null,"timezone":"UTC","crontab":"15 9 * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["cve_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0001 - Initial Access":["T1190 - Exploit Public-Facing Application"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null}]''')
 DASHBOARDS_FILE_VERSION = "1.2.0"
+PACK_VERSION = "1.2.3"  # currentVersion of pack_metadata.json (a test checks it)
 
 
 def h12(text: str) -> str:
@@ -56,7 +63,8 @@ def parse_marker(text: str | None) -> tuple[str, str, str] | None:
 class TBClient(BaseClient):
     def __init__(self, url: str, key: str, verify: bool, proxy: bool):
         super().__init__(base_url=url.rstrip("/") + "/api/v1/xsiam", verify=verify, proxy=proxy,
-                         headers={"Authorization": f"Bearer {key}", "Accept": "application/json"})
+                         headers={"Authorization": f"Bearer {key}", "Accept": "application/json",
+                                  "User-Agent": f"ThreatBrief-Pack/{PACK_VERSION} (DetectionManager)"})
 
     def rules(self, days: int) -> dict:
         return self._http_request("GET", "/rules", params={"days": days})
@@ -116,6 +124,33 @@ class XClient(BaseClient):
 
     def library_delete(self, names: list[str]) -> dict:
         return self.post("/public_api/xql_library/delete", {"request_data": {"xql_query_names": names}})
+
+    def yara_rules(self) -> list[dict]:
+        out, start = [], 0
+        while start < 5000:
+            r = self.post("/public_api/v1/yara/get", {"request_data": {"search_from": start, "search_to": start + 100}})
+            objs = (r.get("reply") or r).get("data") or []
+            out += objs
+            if len(objs) < 100:
+                break
+            start += 100
+        return out
+
+    def yara_insert(self, contents: list[str]) -> dict:
+        """Returns {added: [names], dropped: [names], error: str}. A duplicate name fails the whole call."""
+        r = self._http_request("POST", "/public_api/v1/yara/insert", ok_codes=(200, 400, 500, 599), resp_type="response",
+                               json_data={"request_data": {"rules": [{"rule_content": c} for c in contents]}})
+        try:
+            reply = (r.json() or {}).get("reply") or {}
+        except ValueError:
+            reply = {}
+        if r.status_code != 200:
+            return {"added": [], "dropped": [], "error": str(reply.get("err_extra") or reply.get("err_msg") or r.text[:200])}
+        return {"added": reply.get("added_rules") or [], "dropped": reply.get("dropped_rules") or [], "error": ""}
+
+    def yara_delete(self, rule_ids: list[str]) -> dict:
+        r = self.post("/public_api/v1/yara/delete", {"request_data": {"rule_ids": rule_ids}})
+        return r.get("reply") or r
 
     def xql(self, query: str, minutes: int, limit: int = 1000) -> dict:
         """Runs an XQL query and returns {status, data, error}."""
@@ -256,12 +291,202 @@ def _errors(resp: dict) -> list[str]:
     return [str(e.get("status") if isinstance(e, dict) else e) for e in (resp.get("errors") or [])]
 
 
+""" YARA """
+
+
+def yara_tokens(text: str) -> list[tuple[str, str]]:
+    """[(kind, chunk)], kind in code, str, re, comment. Quoted strings and regular expressions are kept whole: what they
+    hold is never taken for a comment, a rule declaration or a marker, and their spaces are part of the detection."""
+    out, buf, i, n, last, tail = [], [], 0, len(text), "", ""
+
+    def flush() -> None:
+        if buf:
+            out.append(("code", "".join(buf)))
+            buf.clear()
+
+    while i < n:
+        c, two = text[i], text[i:i + 2]
+        if c == '"':
+            j = i + 1
+            while j < n and text[j] not in '"\n':
+                j += 2 if text[j] == "\\" else 1
+            flush()
+            out.append(("str", text[i:j + 1]))
+            i, last, tail = j + 1, '"', ""
+        elif two == "//":
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            flush()
+            out.append(("comment", text[i:j]))
+            i = j
+        elif two == "/*":
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            flush()
+            out.append(("comment", text[i:j]))
+            i = j
+        elif c == "/" and (last == "=" or tail.endswith("matches")):  # regular expression literal
+            j = i + 1
+            while j < n and text[j] not in "/\n":
+                j += 2 if text[j] == "\\" else 1
+            flush()
+            out.append(("re", text[i:j + 1]))
+            i, last, tail = j + 1, "/", ""
+        else:
+            buf.append(c)
+            if not c.isspace():
+                last, tail = c, (tail + c)[-7:]
+            i += 1
+    flush()
+    return out
+
+
+def yara_strip(text: str) -> str:
+    """Rule text without its comments."""
+    return "".join(chunk for kind, chunk in yara_tokens(text) if kind != "comment")
+
+
+def yara_owner(rule_text: str) -> tuple[str, str, int, int] | None:
+    """(uuid, signature, start, end) of the tb entry of the meta section of a rule, positions in the text without
+    comments. None for any rule that is not a Threat Brief rule: the same text in a comment, in a string, under
+    another key or outside the meta section does not make a rule ours."""
+    clean = yara_strip(rule_text)
+    brace = clean.find("{")
+    head = re.match(r"\s*meta\s*:", clean[brace + 1:]) if brace >= 0 else None
+    if not head:
+        return None
+    pos = brace + 1 + head.end()
+    while True:
+        entry = YARA_META_ENTRY.match(clean, pos)
+        if not entry:
+            return None
+        value = YARA_MARK_VALUE.fullmatch(entry.group(2))
+        if entry.group(1) == "tb" and value:
+            return value.group(1), value.group(2), entry.start(), entry.end()
+        pos = entry.end()
+
+
+def yara_canon(rule_text: str) -> str:
+    """Stable form of one rule. XSIAM rewrites the layout and drops comments and imports when it stores a rule: spaces
+    are ignored outside quoted strings and regular expressions, where they are part of what the rule matches."""
+    clean, own = yara_strip(rule_text), yara_owner(rule_text)
+    if own:
+        clean = clean[:own[2]] + clean[own[3]:]
+    clean = re.sub(r'(?m)^[ \t]*import[ \t]+"\w+"[ \t]*$', "", clean)
+    return "".join(chunk if kind != "code" else re.sub(r"\s+", "", chunk) for kind, chunk in yara_tokens(clean))
+
+
+def yara_split(content: str) -> tuple[str, list[tuple[str, str]]]:
+    """(imports, [(rule name, rule text)]) of a YARA source holding one or several rules."""
+    tokens = [t for t in yara_tokens(content) if t[0] != "comment"]
+    clean = "".join(chunk for _, chunk in tokens)
+    mask = "".join(chunk if kind == "code" else "x" * len(chunk) for kind, chunk in tokens)  # same length, literals hidden
+    imports = "\n".join(dict.fromkeys(clean[m.start():m.end()].strip() for m in re.finditer(r"(?m)^[ \t]*import[ \t]+x+", mask)))
+    starts = [(m.start(1), m.group(2)) for m in YARA_RULE_RE.finditer(mask)]
+    rules = []
+    for k, (pos, name) in enumerate(starts):
+        end = starts[k + 1][0] if k + 1 < len(starts) else len(clean)
+        rules.append((name, clean[pos:end].strip()))
+    return imports, rules
+
+
+def yara_mark(rule_text: str, uuid: str) -> tuple[str, str]:
+    """(rule text carrying the ownership marker in its meta section, signature)."""
+    def with_marker(sig: str) -> str:
+        line = f'tb = "{uuid}:{sig}"'
+        brace = rule_text.find("{")
+        if brace < 0:
+            return rule_text
+        m = re.match(r"\s*meta\s*:", rule_text[brace + 1:])  # meta, when present, opens the rule body
+        if m:
+            at = brace + 1 + m.end()
+            return rule_text[:at] + f"\n        {line}\n       " + rule_text[at:]
+        return rule_text[:brace + 1] + f"\n    meta:\n        {line}\n   " + rule_text[brace + 1:]
+    sig = h12(yara_canon(with_marker("0" * 12)))
+    return with_marker(sig), sig
+
+
+def desired_yara(tb: dict) -> dict[str, dict]:
+    """name -> {uuid, sig, text, imports, title}: every Threat Brief YARA rule the tenant should hold."""
+    out: dict[str, dict] = {}
+    for r in tb.get("yara") or []:
+        imports, rules = yara_split(r.get("content") or "")
+        for name, text in rules:
+            marked, sig = yara_mark(text, r["uuid"])
+            if yara_owner(marked):
+                out[name] = {"name": name, "uuid": r["uuid"], "sig": sig, "text": marked, "imports": imports,
+                             "title": r.get("title") or name}
+    return out
+
+
+def sync_yara(tb: dict, x, rep: dict, dry_run: bool) -> None:
+    """Creates, replaces and removes the Threat Brief YARA rules. Rules edited on the tenant or without the marker are kept."""
+    if not isinstance(tb.get("yara"), list):  # a Threat Brief service that does not publish YARA rules: nothing is retired
+        rep["yara"] = ["YARA rules are not published by this Threat Brief service yet"]
+        return
+    want = desired_yara(tb)
+    have = {r.get("name"): r for r in x.yara_rules() if r.get("name")}
+    todo, stale = [], []
+    for name, d in want.items():
+        cur = have.get(name)
+        if not cur:
+            rep["created"].append(("yara", name))
+            todo.append(d)
+            continue
+        own = yara_owner(cur.get("rule_content") or "")
+        if not own:
+            rep["errors"].append(f"yara {name}: a rule with this name already exists on the tenant and is not a Threat Brief rule")
+        elif h12(yara_canon(cur.get("rule_content") or "")) != own[1]:
+            rep["modified_locally"].append(("yara", name))
+        elif own[1] != d["sig"]:
+            rep["updated"].append(("yara", name))
+            stale.append(cur)
+            todo.append(dict(d, previous=cur.get("rule_content") or ""))
+    for name, cur in have.items():
+        own = yara_owner(cur.get("rule_content") or "")
+        if not own or name in want:
+            continue
+        if h12(yara_canon(cur.get("rule_content") or "")) != own[1]:  # edited by an analyst: theirs now
+            rep["modified_locally"].append(("yara", name + " (retired upstream)"))
+        else:
+            rep["deleted"].append(("yara", name))
+            stale.append(cur)
+    rep["yara"] = [f"{len(want)} Threat Brief YARA rules", f"{len(todo)} to write", f"{len(stale)} to remove"]
+    if dry_run:
+        return
+    if stale:
+        res = x.yara_delete([c["id"] for c in stale])
+        rep["errors"] += [f"yara: rule {i} could not be deleted" for i in (res.get("failed_deletions") or [])]
+
+    def send(batch: list[dict]) -> None:
+        imports = "\n".join(dict.fromkeys(line for d in batch for line in d["imports"].split("\n") if line))
+        res = x.yara_insert([(imports + "\n\n" if imports else "") + "\n\n".join(d["text"] for d in batch)])
+        if (res["error"] or res["dropped"]) and len(batch) > 1:  # one bad rule must not block the others
+            done = set(res["added"])
+            for d in batch:
+                if d["name"] not in done:
+                    send([d])
+            return
+        if res["error"]:
+            rep["errors"].append(f"yara {batch[0]['name']}: {res['error']}")
+        rep["errors"] += [f"yara {n}: refused by the tenant (validation)" for n in res["dropped"]]
+        if len(batch) == 1 and batch[0].get("previous") and (res["error"] or res["dropped"]):
+            # the new version was refused after the old one was deleted: put the old one back, it will be tried again
+            back = x.yara_insert([(imports + "\n\n" if imports else "") + batch[0]["previous"]])
+            rep["errors"].append("yara: the previous version was restored" if not (back["error"] or back["dropped"])
+                                 else "yara: the previous version could not be restored")
+
+    for i in range(0, len(todo), YARA_BATCH):
+        send(todo[i:i + YARA_BATCH])
+
+
 """ SYNC """
 
 
 def sync(tb: TBClient, x: XClient, params: dict, dry_run: bool) -> dict:
     days = arg_to_number(params.get("daily_days")) or 30
-    want = desired(tb.rules(days))
+    payload = tb.rules(days)
+    want = desired(payload)
     use_bioc = argToBoolean(params.get("sync_bioc", True))
     if not use_bioc:
         for d in want:
@@ -431,6 +656,22 @@ def sync(tb: TBClient, x: XClient, params: dict, dry_run: bool) -> dict:
                 rep["errors"] += [f"library: {e}" for e in ((res.get("reply") or {}).get("errors") or [])]
             if stale:
                 x.library_delete(stale)
+    if str(params.get("sync_yara", "true")).lower() not in ("false", "no", "0"):  # on unless turned off, like the XQL library
+        try:  # undocumented API: a failure here must never block the rest of the sync
+            sync_yara(payload, x, rep, dry_run)
+        except Exception as exc:  # noqa: BLE001
+            if re.search(r"\[(401|403)\]|forbidden|unauthori[sz]ed|permission", str(exc), re.I):
+                # a key limited to the detection rules: not an error of the sync, the rest went through
+                rep["yara"] = ["not synchronised: the Cortex XSIAM key of this instance is not allowed to manage YARA rules "
+                               "(add YARA rules to its role, or turn the parameter off)"]
+            else:
+                rep["errors"].append(f"yara: sync skipped ({str(exc)[:300]})")
+    notice = pack_notice(payload)
+    if notice:
+        if notice[0] == "error":
+            rep["errors"].append(notice[1])
+        else:
+            rep["pack_update"] = [notice[1]]
     rep["summary"] = [f"{len(want)} Threat Brief rules ({sum(d['kind'] == 'bioc' for d in want)} BIOC), daily rules of the last {days} days"]
     return rep
 
@@ -491,9 +732,13 @@ def review(tb: TBClient, x: XClient, params: dict, days: int) -> dict:
     ctx["checked"] = checked
     set_integration_context(ctx)
     try:
-        upstream = tb.rules(arg_to_number(params.get("daily_days")) or 30).get("dashboards_version")
+        payload = tb.rules(arg_to_number(params.get("daily_days")) or 30)
     except Exception:  # noqa: BLE001
-        upstream = None
+        payload = {}
+    upstream = payload.get("dashboards_version")
+    notice = pack_notice(payload)
+    if notice:
+        out["broken" if notice[0] == "error" else "info"].append(notice[1])
     installed = params.get("dashboards_version") or DASHBOARDS_FILE_VERSION
     if upstream and upstream != installed:
         out["info"].append(f"New Threat Brief dashboards available ({upstream}, installed {installed}): run the installer "
@@ -544,6 +789,25 @@ def enrich(x: XClient, hours: int) -> dict:
 
 
 """ COMMANDS """
+
+
+def _ver(v) -> tuple:
+    m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", str(v or "").strip())
+    return tuple(int(x) for x in m.groups()) if m else ()
+
+
+def pack_notice(payload: dict) -> tuple[str, str] | None:
+    """(level, message) when Threat Brief publishes a newer pack ("info") or no longer supports this one ("error").
+    The pack is never updated from here: an administrator runs the installer."""
+    mine, latest, minimum = _ver(PACK_VERSION), _ver(payload.get("pack_version")), _ver(payload.get("pack_min_version"))
+    how = ("download the installer from your Threat Brief account page and run it: it updates the pack and keeps your settings, "
+           f"keys, jobs and rules. Release notes: {payload.get('pack_url') or 'https://tlpclear.fr'}")
+    if minimum and mine < minimum:
+        return "error", (f"This Threat Brief pack ({PACK_VERSION}) is no longer supported (minimum {payload['pack_min_version']}): "
+                         f"update it, {how}")
+    if latest and mine < latest:
+        return "info", f"New Threat Brief pack available ({payload['pack_version']}, installed {PACK_VERSION}): {how}"
+    return None
 
 
 def md(title: str, rep: dict) -> str:

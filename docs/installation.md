@@ -93,8 +93,17 @@ For a tenant where you do not want to run a script.
 ## Updating
 
 - **Content** (news, indicators, rules) updates by itself: the collector every 15 minutes, the feed every hour, the rules every day.
-- **The pack and the dashboards** do not update by themselves. The weekly review reports when a new pack or dashboards version exists. Download the new installer and run it again: it upgrades the pack and gives you the new dashboards file. Your enabled rules, your rule edits and your other content are kept.
-- **Instance settings are reset** by a new run of step 4: every setting of the four Threat Brief instances goes back to its default, apart from the values the installer writes. If you changed one (feed actions, history, review thresholds), note it before and set it again after.
+- **The pack and the dashboards** do not update by themselves, and nothing installs a new version without you. The daily sync and the weekly review report when a new pack or dashboards version exists, with the installed and the available version.
+- **To update**, download the latest installer from your Threat Brief account page, check its SHA-256 against the GitHub release, and run it on the same tenant. It detects the installation and switches to update mode:
+  - the pack is replaced and its three playbooks are adopted again;
+  - **the four instances keep every setting and key**; a parameter added by the new version takes its default value;
+  - the jobs keep their schedule and owner;
+  - your rules, enabled or edited, are not touched;
+  - the Threat Brief sign-in (step 2) is optional: sign in only to replace an expired or revoked key;
+  - the dashboards step tells you whether a new file is to be imported.
+- An older pack is never installed over a newer one.
+- **Repair.** If an instance does not pass its test in update mode (expired or revoked key), go back to step 2, then use *Write the connection settings again*: the Threat Brief key, the URLs and the tenant key of step 1 are written again, your other settings stay.
+- Updating from 1.2.2 or earlier works the same way. Those versions do not announce a new pack: only the dashboards notice exists there.
 
 ## Removing
 
