@@ -41,6 +41,13 @@ configuration:
   required: false
   section: Collect
 - defaultvalue: 'true'
+  display: Keep the Threat Brief correlation rules up to date
+  additionalinfo: Turn off to leave correlation rules out. The correlation rules already on the tenant then stay as they are.
+  name: sync_correlations
+  required: false
+  section: Collect
+  type: 8
+- defaultvalue: 'true'
   display: Create XQL BIOCs for simple endpoint rules
   name: sync_bioc
   type: 8

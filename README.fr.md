@@ -1,4 +1,4 @@
-# Threat Brief pour Cortex XSIAM
+# Threat Brief pour Cortex XSIAM et Cortex XDR
 
 [English](README.md)
 
@@ -24,7 +24,7 @@ Les règles de détection sont expérimentales (Detection Rule License 1.1). Les
 2. **Téléchargez l'installeur** depuis la [dernière release](../../releases/latest) : `threatbrief_installer.py`, et vérifiez son SHA-256 avec `SHA256SUMS`.
 3. **Lancez-le** : `python3 threatbrief_installer.py` (Python 3.9 ou plus, bibliothèque standard seulement). Un assistant local s'ouvre dans le navigateur sur `127.0.0.1` et déroule sept étapes, en une dizaine de minutes.
 
-Il faut une clé API Cortex XSIAM (clé Standard, ID et secret) dont le rôle gère le contenu, par exemple *Instance Administrator*. Le guide complet, avec l'installation manuelle sans installeur, est dans [docs/installation.fr.md](docs/installation.fr.md).
+Il faut une clé API Cortex XSIAM ou Cortex XDR (clé Standard, ID et secret) dont le rôle gère le contenu, par exemple *Instance Administrator*. L'installeur reconnaît le produit, détecte ce que le tenant accepte d'après sa licence et ses fonctions, et vous laisse choisir les composants à déployer, par exemple seulement les correlation rules, les règles BIOC et les règles YARA. Le guide complet, avec l'installation manuelle sans installeur, est dans [docs/installation.fr.md](docs/installation.fr.md).
 
 ## Fonctionnement
 

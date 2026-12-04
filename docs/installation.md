@@ -12,7 +12,7 @@ The installer sets up the whole pack in about ten minutes. It is also the way to
 | The **API URL** of your tenant | Settings, Configurations, API Keys, button *Copy API URL*. It looks like `https://api-<tenant>.xdr.<region>.paloaltonetworks.com`. |
 | A **Standard** Cortex XSIAM API key (ID and secret) | Its role must manage content, for example *Instance Administrator*. The installer checks each permission before doing anything. |
 | A GitHub account | To create or open your free Threat Brief account on tlpclear.fr. |
-| Access to the tenant in your browser | For the dashboards import, the only manual step. |
+| Access to the tenant in your browser | To look at the result. No step of the installation needs it. |
 
 > Least privilege: create a dedicated API key for the installation, with an expiry date. The Detection Manager keeps its own key in its instance (see step 4); give that one a role limited to detection rules, XQL and alert comments if your tenant lets you build one.
 
@@ -29,7 +29,28 @@ The assistant then walks through seven steps.
 
 ### Step 1: Tenant
 
-Enter the API URL, the key ID and the key. The installer checks that the tenant answers and that the key can manage integrations and content packs, correlation rules, BIOCs, the XQL library and list users. A failed check names the missing permission.
+Enter the API URL, the key ID and the key. The installer checks that the tenant answers, recognises the product, **Cortex XSIAM or Cortex XDR**, reads the license, and calls each feature once to learn what the tenant can take.
+
+It then lists the Threat Brief components, each one ticked when it can be deployed:
+
+| Component | What is deployed | Kept up to date by |
+| --- | --- | --- |
+| Correlation rules | Rules created disabled | Daily job *Threat Brief - Detection Sync* |
+| BIOC rules | Simple endpoint rules as XQL BIOCs, created disabled. Without them these rules become correlation rules | The same job |
+| YARA rules and on-demand scan | YARA rules of the last 90 days, and the scan command | The same job |
+| XQL library | Hunting queries tagged `ThreatBrief` | The same job |
+| Weekly review | A report on the rules every Monday | Job *Threat Brief - Detection Review* |
+| Context on alerts | A comment on Threat Brief alerts | Hourly job *Threat Brief - Alert Enrichment* |
+| Datasets | Five `threatbrief_*_raw` datasets | The collector on Cortex XSIAM; the hourly job *Threat Brief - Data Collection* on Cortex XDR |
+| Dashboards | Four dashboards. Needs the datasets | Imported again by the installer when a new version exists |
+| Indicator feed | Threat Brief indicators in the threat intelligence of the tenant | The feed |
+| Reputation commands | `!ip`, `!domain`, `!url`, `!file`, `!cve`. Needs the feed | |
+
+Untick what you do not want, for example to deploy only the correlation rules, the BIOC rules and the YARA rules. Only the instances and the jobs your selection needs are created. A component the tenant refuses is greyed out with the reason: no license, a permission missing on the API key, or a feature the product does not have.
+
+On an update the list shows what is deployed today. A component you untick stops being updated: its Threat Brief job is removed, its switch on the Detection Manager is turned off, its instance is switched off. Rules and data already on the tenant are never deleted.
+
+**On Cortex XDR**: the content pack, the detection rules, the YARA rules, the XQL library, the review, the enrichment and the dashboards deploy as on Cortex XSIAM. The datasets need the data collection add-on. The indicator feed and the reputation commands need Threat Intelligence Management and are left out without it. Cortex XDR has no Jobs page: the installer creates the jobs with the API of the tenant, they run on their schedule, and you manage them by running the installer again.
 
 ### Step 2: Threat Brief key
 
@@ -58,7 +79,7 @@ Counts the rows of the five datasets. The first collection takes a few minutes; 
 
 ### Step 6: Dashboards
 
-The only manual step: Cortex XSIAM does not let an API key import dashboards.
+Click **Import the dashboards**: the installer imports the four dashboards with the public API of the tenant and records their version. If the tenant refuses, import them by hand:
 
 1. Click **Download the dashboards file**.
 2. Open **Dashboards & Reports, Dashboard Manager**, click **Import**, drop the file, click **Import**.

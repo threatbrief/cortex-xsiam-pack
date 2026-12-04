@@ -20,6 +20,10 @@ PLAYBOOKS = [
      "upstream updates, retired rules and new dashboards. The report is in the War Room of the job."),
     ("Threat Brief - Alert Enrichment", "threatbrief-enrich-alerts", {"hours": "3"},
      "Hourly job. Adds the Threat Brief context of the matched indicators as a comment on new Threat Brief alerts."),
+    ("Threat Brief - Data Collection", "threatbrief-collect", {},
+     "Hourly job, Cortex XDR only. Collects the new Threat Brief rows into the Threat Brief datasets, on tenants where the "
+     "platform does not schedule the event collector. Not used on Cortex XSIAM, where the collector runs by itself.",
+     "ThreatBriefEventCollector"),
 ]
 
 
@@ -41,11 +45,12 @@ def task(tid: str, name: str, ttype: str, x: int, y: int, nxt: list[str], **extr
 
 def build() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, cmd, args, desc in PLAYBOOKS:
+    for name, cmd, args, desc, *rest in PLAYBOOKS:
+        brand = rest[0] if rest else "ThreatBriefDetectionManager"
         tasks = {
             "0": task("0", "", "start", 450, 50, ["1"]),
-            "1": task("1", cmd, "regular", 450, 230, ["2"], iscommand=True, brand="ThreatBriefDetectionManager",
-                      script=f"ThreatBriefDetectionManager|||{cmd}", description=desc,
+            "1": task("1", cmd, "regular", 450, 230, ["2"], iscommand=True, brand=brand,
+                      script=f"{brand}|||{cmd}", description=desc,
                       scriptarguments={k: {"simple": v} for k, v in args.items()}),
             "2": task("2", "Done", "title", 450, 410, []),
         }

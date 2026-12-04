@@ -162,6 +162,17 @@ def main() -> None:  # pragma: no cover
             if argToBoolean(args.get("should_push_events", False)):
                 send_streams({args.get("stream", "news"): rows})
             return_results(results)
+        elif command == "threatbrief-collect":
+            # same collection as fetch-events, for a tenant where the platform does not schedule the collector (Cortex XDR):
+            # run by the job Threat Brief - Data Collection. Its cursors live in the integration context, apart from fetch-events.
+            ctx = demisto.getIntegrationContext() or {}
+            collected, next_run = fetch_events(client, ctx.get("collect") or {}, params)
+            send_streams(collected)
+            demisto.setIntegrationContext(dict(ctx, collect=next_run))  # only after the rows are sent
+            counts = {stream: len(rows) for stream, rows in collected.items()}
+            return_results(CommandResults(
+                readable_output="### Threat Brief data collection\n" + (", ".join(f"{s}: {n}" for s, n in counts.items()) or "nothing new"),
+                outputs_prefix="ThreatBrief.Collect", outputs=counts))
         elif command == "fetch-events":
             collected, next_run = fetch_events(client, demisto.getLastRun() or {}, params)
             send_streams(collected)

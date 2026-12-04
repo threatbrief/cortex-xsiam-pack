@@ -2,7 +2,7 @@
 
 [Back to README](../README.md)
 
-Four dashboards, 50 widgets, built on the Threat Brief datasets (two widgets also read a Cortex dataset: `koi_koi_raw` and `xdr_yara_scan_data`). They are delivered as one file, `ThreatBrief_Dashboards_<version>.json`, imported in **Dashboards & Reports, Dashboard Manager, Import**. Cortex XSIAM does not let an API key import dashboards, so this is the one manual step of the installation.
+Four dashboards, 50 widgets, built on the Threat Brief datasets (two widgets also read a Cortex dataset: `koi_koi_raw` and `xdr_yara_scan_data`). They are delivered as one file, `ThreatBrief_Dashboards_<version>.json`, imported by the installer with the public API of the tenant (`/public_api/v1/dashboards/insert`), on Cortex XSIAM and on Cortex XDR. You can also import the file by hand in **Dashboards & Reports, Dashboard Manager, Import**.
 
 ## Drill-downs
 
@@ -77,4 +77,4 @@ Rows are timestamped when they are written (`_time` = ingestion), while the dash
 
 ## Updates
 
-A new dashboards version is announced by the weekly review. Run the installer again, download the new file at step 6 and import it. Each dashboard description ends with its version, `(Threat Brief dashboards x.y.z)`: after the import, check that the four dashboards show the new one. A dashboard you edited in the UI may not be replaced by the import; if an older copy remains, delete it and import again.
+A new dashboards version is announced by the weekly review. Run the installer again and click **Import the dashboards** at step 6. Each dashboard description ends with its version, `(Threat Brief dashboards x.y.z)`: after the import, check that the four dashboards show the new one. A dashboard you edited in the UI may not be replaced by the import; if an older copy remains, delete it and import again.

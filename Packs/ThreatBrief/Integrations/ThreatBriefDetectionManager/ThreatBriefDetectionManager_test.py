@@ -623,3 +623,30 @@ def test_yara_scan_calls_the_documented_routes(requests_mock):
                              json={"reply": {"total_count": 1, "endpoints": [{"endpoint_id": "e1"}]}})
     assert x.endpoints("hostname", [f"h{i}" for i in range(150)]) == [{"endpoint_id": "e1"}] * 2 and eps.call_count == 2
     assert eps.last_request.json()["request_data"]["filters"] == [{"field": "hostname", "operator": "in", "value": [f"h{i}" for i in range(100, 150)]}]
+
+
+# ------------------------------------------------------------------ components chosen at installation
+def test_correlation_rules_can_be_left_out():
+    bq = "dataset = xdr_data\n| filter a = \"x\""
+    off = dict(P, sync_correlations="false")
+    x = FakeX()
+    dm.sync(FakeTB([rule(U1), rule(U3)]), x, P, dry_run=False)  # correlation rules already there from an earlier installation
+    before = {k: dict(v) for k, v in x.cr.items()}
+    rep = dm.sync(FakeTB([rule(U1, q='dataset = x | filter a = "changed"'), rule(U2, "bioc", bq)]), x, off, dry_run=False)
+    # the BIOC is created; no correlation rule is created, updated nor retired, U3 (withdrawn upstream) included
+    assert len(x.bioc) == 1 and x.cr == before
+    assert not [c for k in ("created", "updated", "deleted", "disabled_retired") for c in rep[k] if c[0] == "correlation"]
+    # a query refused as a BIOC is not turned into a correlation rule
+    y = FakeX()
+    y.bioc_reject.add(dm.tb_name("Rule", U2))
+    rep = dm.sync(FakeTB([rule(U2, "bioc", bq)]), y, off, dry_run=False)
+    assert not y.cr and not rep["fallback_to_correlation"] and not rep["created"]
+    assert any("correlation rules are turned off" in e for e in rep["not_applicable"])
+    # both rule types off: nothing is written, the library and the YARA rules keep their own switches
+    z = FakeX()
+    dm.sync(FakeTB([rule(U1), rule(U2, "bioc", bq)]), z, dict(off, sync_bioc="false"), dry_run=False)
+    assert not z.cr and not z.bioc and len(z.lib) > 0
+    # a setting the instance does not have yet (pack updated, instance untouched) means on
+    w = FakeX()
+    dm.sync(FakeTB([rule(U1)]), w, P, dry_run=False)
+    assert len(w.cr) == len(dm.CORE_RULES) + 1

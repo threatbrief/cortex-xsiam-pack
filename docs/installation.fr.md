@@ -12,7 +12,7 @@ L'installeur pose tout le pack en une dizaine de minutes. C'est aussi lui qui r�
 | L'**URL API** du tenant | Settings, Configurations, API Keys, bouton *Copy API URL*. Elle ressemble à `https://api-<tenant>.xdr.<region>.paloaltonetworks.com`. |
 | Une clé API Cortex XSIAM **Standard** (ID et secret) | Son rôle doit gérer le contenu, par exemple *Instance Administrator*. L'installeur vérifie chaque permission avant d'agir. |
 | Un compte GitHub | Pour créer ou ouvrir votre compte Threat Brief gratuit sur tlpclear.fr. |
-| L'accès au tenant dans votre navigateur | Pour importer les dashboards, seule étape manuelle. |
+| L'accès au tenant dans votre navigateur | Pour regarder le résultat. Aucune étape de l'installation ne le demande. |
 
 > Moindre privilège : créez une clé API dédiée à l'installation, avec une date d'expiration. Le Detection Manager garde sa propre clé dans son instance (étape 4) : donnez-lui, si votre tenant le permet, un rôle limité aux règles de détection, à XQL et aux commentaires d'alerte.
 
@@ -29,7 +29,28 @@ L'assistant déroule ensuite sept étapes.
 
 ### Étape 1 : tenant
 
-Saisissez l'URL API, l'ID et la clé. L'installeur vérifie que le tenant répond et que la clé peut gérer les intégrations et les content packs, les correlation rules, les BIOC, la bibliothèque XQL, et lister les utilisateurs. Un contrôle en échec nomme la permission manquante.
+Saisissez l'URL API, l'ID et la clé. L'installeur vérifie que le tenant répond, reconnaît le produit, **Cortex XSIAM ou Cortex XDR**, lit la licence, et appelle chaque fonction une fois pour savoir ce que le tenant accepte.
+
+Il liste ensuite les composants Threat Brief, chacun coché quand il peut être déployé :
+
+| Composant | Ce qui est déployé | Tenu à jour par |
+| --- | --- | --- |
+| Correlation rules | Règles créées désactivées | Job quotidien *Threat Brief - Detection Sync* |
+| Règles BIOC | Règles endpoint simples en BIOC XQL, créées désactivées. Sans elles, ces règles deviennent des correlation rules | Le même job |
+| Règles YARA et scan à la demande | Règles YARA des 90 derniers jours, et la commande de scan | Le même job |
+| Bibliothèque XQL | Requêtes de hunting marquées `ThreatBrief` | Le même job |
+| Revue hebdomadaire | Un rapport sur les règles chaque lundi | Job *Threat Brief - Detection Review* |
+| Contexte sur les alertes | Un commentaire sur les alertes Threat Brief | Job horaire *Threat Brief - Alert Enrichment* |
+| Datasets | Cinq datasets `threatbrief_*_raw` | Le collecteur sur Cortex XSIAM ; le job horaire *Threat Brief - Data Collection* sur Cortex XDR |
+| Dashboards | Quatre dashboards. Demandent les datasets | Réimportés par l'installeur quand une nouvelle version existe |
+| Feed d'indicateurs | Les indicateurs Threat Brief dans la threat intelligence du tenant | Le feed |
+| Commandes de réputation | `!ip`, `!domain`, `!url`, `!file`, `!cve`. Demandent le feed | |
+
+Décochez ce que vous ne voulez pas, par exemple pour ne déployer que les correlation rules, les règles BIOC et les règles YARA. Seules les instances et les jobs que demande votre sélection sont créés. Un composant que le tenant refuse est grisé avec la raison : pas de licence, une permission manquante sur la clé API, ou une fonction que le produit n'a pas.
+
+Lors d'une mise à jour, la liste montre ce qui est déployé aujourd'hui. Un composant décoché cesse d'être mis à jour : son job Threat Brief est retiré, son réglage sur le Detection Manager est coupé, son instance est désactivée. Les règles et les données déjà présentes ne sont jamais supprimées.
+
+**Sur Cortex XDR** : le content pack, les règles de détection, les règles YARA, la bibliothèque XQL, la revue, l'enrichissement et les dashboards se déploient comme sur Cortex XSIAM. Les datasets demandent l'add-on de collecte de données. Le feed d'indicateurs et les commandes de réputation demandent Threat Intelligence Management et sont écartés sans lui. Cortex XDR n'a pas de page Jobs : l'installeur crée les jobs par l'API du tenant, ils s'exécutent à leur heure, et vous les gérez en relançant l'installeur.
 
 ### Étape 2 : clé Threat Brief
 
@@ -58,7 +79,7 @@ Compte les lignes des cinq datasets. La première collecte prend quelques minute
 
 ### Étape 6 : dashboards
 
-Seule étape manuelle : Cortex XSIAM ne permet pas d'importer un dashboard avec une clé API.
+Cliquez sur **Importer les dashboards** : l'installeur importe les quatre dashboards par l'API publique du tenant et note leur version. Si le tenant refuse, importez-les à la main :
 
 1. Cliquez sur **Télécharger le fichier des dashboards**.
 2. Ouvrez **Dashboards & Reports, Dashboard Manager**, cliquez sur **Import**, déposez le fichier, cliquez sur **Import**.

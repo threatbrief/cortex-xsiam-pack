@@ -46,7 +46,8 @@ TB_URL = os.environ.get("THREATBRIEF_URL", "https://tlpclear.fr").rstrip("/")
 PACK_ZIP_B64 = "__PACK_ZIP_B64__"
 DASHBOARDS_B64 = "__DASHBOARDS_B64__"
 DATASETS = ["news", "vulns", "iocs", "artifacts", "detections"]
-PLAYBOOKS = ["Threat Brief - Detection Sync", "Threat Brief - Detection Review", "Threat Brief - Alert Enrichment"]
+PLAYBOOKS = ["Threat Brief - Detection Sync", "Threat Brief - Detection Review", "Threat Brief - Alert Enrichment",
+             "Threat Brief - Data Collection"]
 JOBS = [
     ("Threat Brief - Detection Sync", "Threat Brief - Detection Sync", "30 6 * * *",
      "Daily: creates or updates the Threat Brief detection rules, always disabled."),
@@ -54,7 +55,18 @@ JOBS = [
      "Weekly: quality review of the Threat Brief detection rules."),
     ("Threat Brief - Alert Enrichment", "Threat Brief - Alert Enrichment", "15 * * * *",
      "Hourly: Threat Brief context added to Threat Brief alerts."),
+    ("Threat Brief - Data Collection", "Threat Brief - Data Collection", "50 * * * *",
+     "Hourly, Cortex XDR: collects the Threat Brief rows into the Threat Brief datasets."),
 ]
+SYNC_JOB, REVIEW_JOB, ENRICH_JOB, COLLECT_JOB = (j[0] for j in JOBS)
+# What can be deployed, in the order shown. Each component comes with what keeps it up to date (job, collector).
+COMPONENTS = ["correlations", "biocs", "yara", "library", "review", "enrichment", "data", "dashboards", "feed", "reputation"]
+DETECTION = ("correlations", "biocs", "yara", "library")
+DM_PARAM = {"correlations": "sync_correlations", "biocs": "sync_bioc", "yara": "sync_yara", "library": "sync_library"}
+BRAND_OF = {"ThreatBriefDetectionManager": DETECTION + ("review", "enrichment"), "ThreatBriefEventCollector": ("data",),
+            "Threat Brief Feed": ("feed",), "ThreatBriefReputation": ("reputation",)}
+NEEDS = {"review": ("correlations", "biocs"), "enrichment": ("correlations", "biocs"), "dashboards": ("data",),
+         "reputation": ("feed",)}  # a component is only deployed with at least one of these
 INSTANCES = {
     "ThreatBriefEventCollector": "Threat Brief Event Collector",
     "Threat Brief Feed": "Threat Brief Feed",
@@ -204,6 +216,130 @@ def need_tenant() -> Tenant:
     return t
 
 
+# ------------------------------------------------------------------ what this tenant is and what it can take
+PRODUCTS = {"xsiam": "Cortex XSIAM", "xdr": "Cortex XDR"}
+LICENSE_LABELS = {"pro_per_endpoint": "XDR Pro per endpoint", "pro_cloud": "XDR Cloud", "pro_gb": "Data collection (GB)",
+                  "prevent": "XDR Prevent", "agentix_tim": "Threat Intelligence Management", "agentix_soar": "Automation (SOAR)",
+                  "data_lake_gb": "Data lake (GB)", "data_pipeline_gb": "Data pipeline (GB)", "host_insights": "Host Insights",
+                  "forensics": "Forensics", "aes": "Agentic Endpoint Security", "cloud_posture": "Cloud Posture",
+                  "data_security": "Data Security", "compute_unit": "Compute units", "xsiam": "XSIAM", "xsiam_gb": "XSIAM (GB)"}
+
+
+def _amount(v) -> float:
+    if isinstance(v, dict):
+        return max((_amount(x) for x in v.values()), default=0)
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+
+
+def read_license(t: Tenant) -> dict:
+    """{name: amount} of what the tenant has bought or installed, read from the tenant. Empty when it cannot be read."""
+    status, r = t.call("POST", "/public_api/v1/system/get_tenant_info", {"request_data": {}})
+    reply = r.get("reply") if status == 200 and isinstance(r, dict) else None
+    out = {}
+    for k, v in (reply or {}).items():
+        m = re.fullmatch(r"(?:purchased|installed)_([a-z_]+?)(?:_breakdown)?", k)
+        if m and not k.endswith("_breakdown") and _amount(v) > 0:
+            out[m.group(1)] = max(out.get(m.group(1), 0), _amount(v))
+    return out
+
+
+def detect(t: Tenant, product: str) -> dict:
+    """State of every component on this tenant: yes (can be deployed), no (the tenant refuses it) or maybe (not detected,
+    left to the user). `why` is a message key of the page."""
+    lic = read_license(t)
+
+    def probe(path: str, body: dict) -> tuple[str, str]:
+        status, _ = t.call("POST", path, body)
+        if status in (200, 201, 207):
+            return "yes", ""
+        if status in (402, 403):  # the tenant says no: no license, or a permission missing on the key
+            return "no", {402: "why_license", 403: "why_permission"}[status]
+        return "maybe", "why_refused"  # no clear answer (error, timeout): never read as a refusal, the user decides
+    page = {"request_data": {"filters": [], "search_from": 0, "search_to": 1}}
+    f = {"correlations": probe("/public_api/v1/correlations/get", page),
+         "biocs": probe("/public_api/v1/bioc/get", page),
+         "yara": probe("/public_api/v1/yara/get/", {"request_data": {"search_from": 0, "search_to": 1}}),
+         "library": probe("/public_api/xql_library/get", {"request_data": {"xql_query_names": ["TB - none"]}})}
+    jobs = probe("/xsoar/jobs/search", {"page": 0, "size": 1})
+    states = (f["correlations"][0], f["biocs"][0])
+    rules = "yes" if "yes" in states else "maybe" if "maybe" in states else "no"
+    for c in ("review", "enrichment"):
+        f[c] = ("no", "why_jobs") if jobs[0] == "no" else ("no", "why_rules") if rules == "no" \
+            else ("yes", "") if (rules, jobs[0]) == ("yes", "yes") else ("maybe", "why_refused")
+    if product == "xsiam":
+        f["data"] = ("yes", "")
+        f["feed"] = f["reputation"] = ("yes", "")
+    else:  # Cortex XDR: custom data needs the data collection add-on, indicators need threat intelligence management
+        f["data"] = ("no", "why_jobs") if jobs[0] == "no" \
+            else ("yes", "") if jobs[0] == "yes" and (lic.get("pro_gb") or lic.get("data_lake_gb") or lic.get("data_pipeline_gb")) \
+            else ("maybe", "why_xdr_data")
+        f["feed"] = f["reputation"] = ("maybe", "why_xdr_tim_unsure") if lic.get("agentix_tim") else ("no", "why_xdr_tim")
+    dash = probe("/public_api/v1/dashboards/get", {"request_data": {"filters": [{"field": "name", "operator": "EQ", "value": "TB - none"}]}})
+    f["dashboards"] = dash if f["data"][0] != "no" else ("no", "why_data")
+    return {"license": lic, "jobs": jobs[0] != "no",
+            "features": {c: {"state": f[c][0], "why": f[c][1]} for c in COMPONENTS}}
+
+
+def deployed(t: Tenant) -> list[str]:
+    """Components already deployed on the tenant, read from its instances, their settings and its jobs."""
+    r = t.ok("POST", "/xsoar/settings/integration/search", {"size": 1000})
+    inst = {i.get("brand"): i for i in reversed(r.get("instances") or [])
+            if i.get("brand") in INSTANCES and str(i.get("enabled")).lower() == "true"}
+    jobs = _jobs_by_name(t)
+    if STATE.get("product") == "xdr" and COLLECT_JOB not in jobs:  # Cortex XDR: no collection job, no data coming in
+        inst.pop("ThreatBriefEventCollector", None)
+    out = []
+    dm = inst.get("ThreatBriefDetectionManager")
+    if dm:
+        val = {d.get("name"): d.get("value") for d in dm.get("data") or []}
+        out += [c for c, prm in DM_PARAM.items() if str(val.get(prm, "true")).lower() not in ("false", "no", "0")]
+        out += [c for c, job in (("review", REVIEW_JOB), ("enrichment", ENRICH_JOB)) if job in jobs]
+        if val.get("dashboards_version"):
+            out.append("dashboards")
+    out += [c for brand, comps in BRAND_OF.items() if brand != "ThreatBriefDetectionManager" and brand in inst for c in comps]
+    return [c for c in COMPONENTS if c in out and (c != "dashboards" or "data" in out)]
+
+
+def selection() -> list[str]:
+    return STATE.get("sel") or list(COMPONENTS)
+
+
+def brands_needed(sel: list[str]) -> list[str]:
+    return [b for b in INSTANCES if any(c in sel for c in BRAND_OF[b])]
+
+
+def jobs_needed(sel: list[str]) -> list[str]:
+    want = []
+    if any(c in sel for c in DETECTION):
+        want.append(SYNC_JOB)
+    want += [job for c, job in (("review", REVIEW_JOB), ("enrichment", ENRICH_JOB)) if c in sel]
+    if "data" in sel and STATE.get("product") == "xdr":  # Cortex XDR does not schedule the collector of a custom pack
+        want.append(COLLECT_JOB)
+    return want
+
+
+def step_select(body: dict) -> dict:
+    """Keeps the components the user chose. A component the tenant refuses, or without what it depends on, is dropped
+    and said so."""
+    need_tenant()
+    feats = (STATE.get("detect") or {}).get("features") or {}
+    asked = [c for c in COMPONENTS if c in (body.get("components") or [])]
+    dropped = [c for c in asked if (feats.get(c) or {}).get("state") == "no"]
+    sel = [c for c in asked if c not in dropped]
+    for _ in COMPONENTS:  # dependencies, until nothing changes
+        gone = [c for c in sel if c in NEEDS and not any(n in sel for n in NEEDS[c])]
+        if not gone:
+            break
+        dropped += gone
+        sel = [c for c in sel if c not in gone]
+    if not sel:
+        raise RuntimeError("select at least one component")
+    STATE["sel"] = sel
+    log("components: " + ", ".join(sel) + (f" (left out: {', '.join(dropped)})" if dropped else ""))
+    return {"ok": True, "components": sel, "dropped": dropped, "brands": [INSTANCES[b] for b in brands_needed(sel)],
+            "jobs": jobs_needed(sel), "need_tbk": True}
+
+
 # ------------------------------------------------------------------ steps
 
 
@@ -229,16 +365,12 @@ def step_check(body: dict) -> dict:
     def about():
         a = t.ok("GET", "/xsoar/about")
         info["version"] = a.get("demistoVersion")
-        if a.get("productMode") not in (None, "xsiam"):
-            raise RuntimeError(f"this tenant is {a.get('productMode')}, not Cortex XSIAM")
-        return f"Cortex XSIAM, content version {a.get('demistoVersion')}"
-    check("Cortex XSIAM content API", about, perm)
+        info["product"] = a.get("productMode") or "xsiam"
+        if info["product"] not in PRODUCTS:
+            raise RuntimeError(f"this tenant is {info['product']}: Threat Brief installs on Cortex XSIAM and Cortex XDR")
+        return f"{PRODUCTS[info['product']]}, content version {a.get('demistoVersion')}"
+    check("Cortex product and content API", about, perm)
     check("Integrations and content packs", lambda: (t.ok("POST", "/xsoar/settings/integration/search", {"size": 1}), "")[1], perm)
-    check("Correlation rules", lambda: (t.ok("POST", "/public_api/v1/correlations/get",
-                                             {"request_data": {"filters": [], "search_from": 0, "search_to": 1}}), "")[1], perm)
-    check("BIOC rules", lambda: (t.ok("POST", "/public_api/v1/bioc/get",
-                                      {"request_data": {"filters": [], "search_from": 0, "search_to": 1}}), "")[1], perm)
-    check("XQL library", lambda: (t.ok("POST", "/public_api/xql_library/get", {"request_data": {"xql_query_names": ["TB - none"]}}), "")[1], perm)
     users = []
 
     def get_users():
@@ -251,22 +383,39 @@ def step_check(body: dict) -> dict:
     check("Users (job owner)", get_users, perm)
     ok = all(c["ok"] for c in checks)
     found = {"pack": None, "instances": [], "jobs": [], "dashboards": None}
+    det, now = {"license": {}, "jobs": False, "features": {}}, []
     if ok:
-        STATE["tenant"] = t
+        STATE["tenant"], STATE["product"] = t, info["product"]
         STATE["done"].add("tenant")
-        log(f"tenant {t.api} connected ({info.get('version')})")
+        log(f"tenant {t.api} connected ({PRODUCTS[info['product']]} {info.get('version')})")
+        det = detect(t, info["product"])
+        STATE["detect"] = det
+        log("deployable: " + ", ".join(f"{c}={v['state']}" for c, v in det["features"].items()))
         try:
             found = installed_state(t)
+            now = deployed(t) if found["instances"] else []
         except Exception as exc:  # noqa: BLE001
             log(f"existing installation not read: {exc}")
-    # update: the pack and the four instances are there. Anything less is an installation to finish or repair.
-    update = bool(found["pack"]) and len(found["instances"]) == len(INSTANCES)
+        if not any(v["state"] != "no" for v in det["features"].values()):
+            ok = False
+            checks.append({"label": "Deployable components", "ok": False, "detail": "the tenant refused every Threat Brief component",
+                           "hint": perm})
+    # update: the pack and at least one instance are there. Anything less is an installation to start or to finish.
+    update = bool(found["pack"]) and bool(found["instances"])
     STATE["update"], STATE["found"] = update, found
+    STATE["sel"] = None
     if update:
         log(f"Threat Brief {found['pack']} found: update to {VERSION}, settings kept")
     users.sort(key=lambda u: (u["role"] not in ("Account Admin", "Instance Administrator"), u["email"]))
+    # proposed selection: on an update what is deployed today, otherwise everything the tenant can take
+    can = [c for c, v in det["features"].items() if v["state"] != "no"]
+    default = [c for c in now if c in can] if update and now else [c for c, v in det["features"].items() if v["state"] == "yes"]
     return {"ok": ok, "checks": checks, "users": users, "ui": t.ui, "update": update, "found": found, "version": VERSION,
-            "dashboards_version": DASHBOARDS_VERSION, "newer": bool(ver(found["pack"]) > ver(VERSION))}
+            "dashboards_version": DASHBOARDS_VERSION, "newer": bool(ver(found["pack"]) > ver(VERSION)),
+            "product": info.get("product"), "product_name": PRODUCTS.get(info.get("product"), ""),
+            "license": [{"name": LICENSE_LABELS.get(k, k.replace("_", " ")), "amount": int(v) if float(v).is_integer() else v}
+                        for k, v in sorted(det["license"].items())],
+            "features": det["features"], "deployed": now, "default": default, "needs": {k: list(v) for k, v in NEEDS.items()}}
 
 
 def step_device_start(body: dict) -> dict:
@@ -403,9 +552,13 @@ def step_instances(body: dict) -> dict:
     t = need_tenant()
     confs, by_brand = _instances(t)
     rewrite = bool(body.get("rewrite"))
-    if not STATE.get("tbk") and (rewrite or any(b not in by_brand for b in INSTANCES)):
+    sel = selection()
+    brands = brands_needed(sel)
+    if not STATE.get("tbk") and (rewrite or any(b not in by_brand for b in brands)):
         raise RuntimeError("step 2 first: Threat Brief key")
     tbk = STATE.get("tbk")
+    # the components chosen at step 1 become the switches of the Detection Manager, on a new and on an existing instance
+    switches = {prm: "true" if c in sel else "false" for c, prm in DM_PARAM.items()}
 
     def full(brand: str, replace: bool) -> dict:
         # on an existing instance the tenant only replaces a stored secret when passwordChanged is true
@@ -420,18 +573,32 @@ def step_instances(body: dict) -> dict:
     _exclude_tlpclear(t)
     out = []
     for brand, name in INSTANCES.items():
+        if brand not in brands:  # not selected: nothing is created; an instance already there is switched off, never deleted
+            off = by_brand.get(brand)
+            if off and str(off.get("enabled")).lower() == "true" and confs.get(brand):
+                t.ok("PUT", "/xsoar/settings/integration", dict(_instance_body(confs[brand], name, {}, off), enabled="false"))
+                out.append({"name": off.get("name") or name, "ok": True, "what": "disabled, component not selected",
+                            "detail": "disabled, component not selected"})
+                log(f"instance {name}: disabled (component not selected)")
+            continue
         conf = confs.get(brand)
         if not conf:
             raise RuntimeError(f"integration {brand} not found: run step 3 again")
         existing = by_brand.get(brand)
         if not existing:
             values, what = full(brand, False), "created"
+            if brand == "ThreatBriefDetectionManager" and "dashboards" not in sel:
+                values.pop("dashboards_version", None)  # written when the dashboards are imported
         elif rewrite:
             values, what = full(brand, True), "connection settings written again"
             values.pop("dashboards_version", None)
         else:  # an existing instance keeps everything; a Threat Brief key given at step 2 replaces the stored one
             values = {k: v for k, v in full(brand, True).items() if k == "credentials"} if tbk else {}
             what = "kept, Threat Brief key replaced" if values else "kept"
+        if brand == "ThreatBriefDetectionManager":
+            values.update(switches)
+        if existing and str(existing.get("enabled")).lower() != "true":  # switched off by an earlier run: on again
+            existing, what = dict(existing, enabled="true"), what + ", enabled again"
         inst = t.ok("PUT", "/xsoar/settings/integration", _instance_body(conf, name, values, existing))
         status, test = t.call("POST", "/xsoar/settings/integration/test", inst)
         good = status == 200 and isinstance(test, dict) and test.get("success")
@@ -445,6 +612,13 @@ def step_instances(body: dict) -> dict:
 
 def step_data(body: dict) -> dict:
     t = need_tenant()
+    if "data" not in selection():
+        STATE["done"].add("data")
+        return {"ok": True, "counts": {}, "skipped": True}
+    if STATE.get("product") == "xdr" and COLLECT_JOB not in _jobs_by_name(t):
+        # Cortex XDR: the rows are collected by the hourly job created at the last step, and once right after it
+        STATE["done"].add("data")
+        return {"ok": True, "counts": {}, "deferred": True}
     counts = {}
     for s in DATASETS:
         r = t.xql(f"dataset = threatbrief_{s}_raw | comp count() as n", 400 * 1440)
@@ -465,17 +639,25 @@ def step_jobs(body: dict) -> dict:
     owner = (body.get("owner") or "").strip()
     existing = _jobs_by_name(t)
     reset = bool(body.get("reset"))
-    for name, playbook, *_ in JOBS:  # a job of yours that only shares the name: never rewritten
+    wanted = jobs_needed(selection())
+    for name, playbook, *_ in JOBS:  # a job of yours that only shares the name: never rewritten nor removed
         other = (existing.get(name) or {}).get("playbookId")
         if other and other != playbook:
             raise RuntimeError(f"a job named \"{name}\" already exists on the tenant and runs another playbook ({other}): "
                                "rename or delete it, then run this step again. It was not changed.")
-    if not owner and (reset or any(name not in existing for name, *_ in JOBS)):
+    if not owner and (reset or any(name not in existing for name in wanted)):
         raise RuntimeError("choose the owner of the jobs")
     STATE["owner"] = owner
     start = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     out = []
     for name, playbook, cron, desc in JOBS:
+        if name not in wanted:
+            if name in existing:  # a component left out: its Threat Brief job stops, the rules and the data stay
+                t.ok("DELETE", f"/xsoar/jobs/{existing[name]['id']}")
+                STATE["job_ids"].pop(name, None)
+                out.append({"name": name, "cron": "", "removed": True})
+                log(f"job {name} removed (component not selected)")
+            continue
         j = dict(existing.get(name) or {})
         if j and not reset:  # already there: schedule and owner stay as you set them
             STATE["job_ids"][name] = j.get("id")
@@ -491,16 +673,23 @@ def step_jobs(body: dict) -> dict:
         out.append({"name": name, "cron": cron, "next": saved.get("nextRunTime")})
         log(f"job {name} ready ({cron} UTC)")
     STATE["done"].add("jobs")
-    return {"ok": True, "jobs": out}
+    return {"ok": True, "jobs": out, "sync": SYNC_JOB in wanted}
 
 
 def step_sync_start(body: dict) -> dict:
     t = need_tenant()
-    jid = STATE["job_ids"].get("Threat Brief - Detection Sync") or _jobs_by_name(t)["Threat Brief - Detection Sync"]["id"]
+    jobs = _jobs_by_name(t)
+    if COLLECT_JOB in jobs and COLLECT_JOB in jobs_needed(selection()):  # Cortex XDR: first collection now, not in an hour
+        t.call("POST", f"/xsoar/jobs/run/{jobs[COLLECT_JOB]['id']}", {})
+        log("first data collection started")
+    if SYNC_JOB not in jobs_needed(selection()):
+        STATE["done"].add("sync")
+        return {"ok": True, "sync": False}
+    jid = STATE["job_ids"].get(SYNC_JOB) or jobs[SYNC_JOB]["id"]
     t.ok("POST", f"/xsoar/jobs/run/{jid}", {})
     STATE["sync_report"] = {"job": jid, "started": time.time()}
     log("first synchronisation started")
-    return {"ok": True}
+    return {"ok": True, "sync": True}
 
 
 def step_sync_poll(body: dict) -> dict:
@@ -528,30 +717,61 @@ def step_sync_poll(body: dict) -> dict:
     return {"state": "ok", "report": text}
 
 
-def step_counts(body: dict) -> dict:
-    t = need_tenant()
-    crs, start = [], 0
-    while True:
-        r = t.ok("POST", "/public_api/v1/correlations/get", {"request_data": {"filters": [], "search_from": start, "search_to": start + 100}})
-        objs = (r.get("reply", r)).get("objects") or []
-        crs += objs
+def _paged(t: Tenant, path: str) -> list:
+    out, start = [], 0
+    while start < 5000:
+        status, r = t.call("POST", path, {"request_data": {"filters": [], "search_from": start, "search_to": start + 100}})
+        objs = ((r.get("reply", r)).get("objects") or []) if status == 200 and isinstance(r, dict) else []
+        out += objs
         if len(objs) < 100:
             break
         start += 100
-    biocs = (t.ok("POST", "/public_api/v1/bioc/get", {"request_data": {"filters": [], "search_from": 0, "search_to": 100}}).get("objects") or [])
-    lib = (t.ok("POST", "/public_api/xql_library/get", {"request_data": {"xql_query_tags": ["ThreatBrief"]}}).get("reply") or {})
-    tb_cr = [c for c in crs if "[tb:" in (c.get("description") or "")]
-    tb_bioc = [b for b in biocs if "[tb:" in (b.get("comment") or "")]
+    return out
+
+
+def step_counts(body: dict) -> dict:
+    t = need_tenant()
+    tb_cr = [c for c in _paged(t, "/public_api/v1/correlations/get") if "[tb:" in (c.get("description") or "")]
+    tb_bioc = [b for b in _paged(t, "/public_api/v1/bioc/get") if "[tb:" in (b.get("comment") or "")]
+    status, r = t.call("POST", "/public_api/xql_library/get", {"request_data": {"xql_query_tags": ["ThreatBrief"]}})
+    lib = (r.get("reply") or {}) if status == 200 and isinstance(r, dict) else {}
+    status, r = t.call("POST", "/public_api/v1/yara/get/", {"request_data": {
+        "filters": [{"field": "name", "operator": "contains", "value": "TB_"}], "search_from": 0, "search_to": 1}})
+    yara = ((r.get("reply") or {}).get("filter_count") or 0) if status == 200 and isinstance(r, dict) else 0
     return {"correlations": len(tb_cr), "correlations_enabled": sum(bool(c.get("is_enabled")) for c in tb_cr),
             "biocs": len(tb_bioc), "biocs_enabled": sum(str(b.get("status", "")).lower() == "enabled" for b in tb_bioc),
-            "library": lib.get("queries_count", 0), "ui": t.ui,
+            "library": lib.get("queries_count", 0), "yara": yara, "components": selection(),
+            "product": STATE.get("product"), "ui": t.ui,
             "links": {"correlations": f"{t.ui}/detection-rules/correlations", "biocs": f"{t.ui}/detection-rules/bioc",
                       "jobs": f"{t.ui}/jobs", "dashboards": f"{t.ui}/dashboards", "library": f"{t.ui}/xql-library"}}
 
 
+def step_dashboards_import(body: dict) -> dict:
+    """Imports the dashboards with the public API (one request object per dashboard, as the tenant expects)."""
+    t = need_tenant()
+    if "dashboards" not in selection():
+        STATE["done"].add("dashboards")
+        return {"ok": True, "skipped": True}
+    doc = json.loads(base64.b64decode(DASHBOARDS_B64))
+    objs = []
+    for d in doc["dashboards_data"]:
+        keys = {c["key"] for row in d.get("layout") or [] for c in row.get("data") or []}
+        objs.append({"dashboards_data": [d], "widgets_data": [w for w in doc["widgets_data"] if w.get("widget_key") in keys]})
+    status, r = t.call("POST", "/public_api/v1/dashboards/insert", {"request_data": objs}, timeout=300)
+    done = (r.get("added_objects") or []) + (r.get("updated_objects") or []) if status == 200 and isinstance(r, dict) else []
+    errors = [str(e.get("error")) for e in (r.get("errors") or [])] if isinstance(r, dict) else [str(r)[:300]]
+    if status != 200 or len(done) != len(objs):
+        log(f"dashboards not imported by the API ({status}): {'; '.join(errors)[:300]}")
+        return {"ok": False, "detail": "; ".join(errors)[:300] or f"HTTP {status}", "imported": len(done), "total": len(objs)}
+    log(f"{len(done)} dashboards imported by the API (version {DASHBOARDS_VERSION})")
+    step_dashboards_done({"quiet": True})
+    return {"ok": True, "imported": len(done), "total": len(objs), "names": [d["name"] for d in doc["dashboards_data"]]}
+
+
 def step_dashboards_done(body: dict) -> dict:
     STATE["done"].add("dashboards")
-    log("dashboards imported (confirmed by the user)")
+    if not body.get("quiet"):
+        log("dashboards imported (confirmed by the user)")
     try:  # the weekly review compares this value with the version published by Threat Brief
         t = need_tenant()
         confs, by_brand = _instances(t)
@@ -566,7 +786,7 @@ def step_dashboards_done(body: dict) -> dict:
     return {"ok": True}
 
 
-STEPS = {"check": step_check, "device_start": step_device_start, "device_poll": step_device_poll, "tbk_manual": step_tbk_manual,
+STEPS = {"check": step_check, "select": step_select, "dashboards_import": step_dashboards_import, "device_start": step_device_start, "device_poll": step_device_poll, "tbk_manual": step_tbk_manual,
          "pack": step_pack, "instances": step_instances, "data": step_data, "jobs": step_jobs, "sync_start": step_sync_start,
          "sync_poll": step_sync_poll, "counts": step_counts, "dashboards_done": step_dashboards_done}
 

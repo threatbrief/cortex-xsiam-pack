@@ -90,6 +90,13 @@ script:
       required: true
     description: Gets rows from a Threat Brief stream. Used for testing and debugging.
     name: threatbrief-get-events
+  - arguments: []
+    description: Collects the new rows of every stream into the Threat Brief datasets. For tenants where the platform does not schedule the collector (Cortex XDR), run by the job Threat Brief - Data Collection. Do not schedule it on Cortex XSIAM, the collector already runs there.
+    name: threatbrief-collect
+    outputs:
+    - contextPath: ThreatBrief.Collect
+      description: Number of rows sent per stream.
+      type: Unknown
   dockerimage: demisto/python3:3.12.13.10116658
   isfetchevents: true
   runonce: false

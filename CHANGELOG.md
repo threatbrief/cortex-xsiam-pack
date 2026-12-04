@@ -2,6 +2,32 @@
 
 Release notes of the Threat Brief content pack, newest first.
 
+## 1.3.0
+
+### Installer
+
+- **Cortex XDR.** The installer now recognises the product of the tenant, Cortex XSIAM or Cortex XDR, and installs on both.
+- **Detection of what the tenant can take.** It reads the license and calls each feature once (correlation rules, BIOC rules, YARA rules, XQL library, dashboards, scheduled jobs), then tells for every Threat Brief component whether it can be deployed, and why not when it cannot.
+- **Choice of components.** You choose what to deploy: correlation rules, BIOC rules, YARA rules and scan, XQL library, weekly review, alert enrichment, datasets, dashboards, indicator feed, reputation commands. Everything the tenant can take is ticked by default; on an update, what is deployed today. Only the instances and the jobs your selection needs are created, and each component comes with what keeps it up to date.
+- A component you untick on a later run stops being updated: its Threat Brief job is removed and its switch is turned off. Rules and data already on the tenant are never deleted.
+- **Dashboards imported by the installer**, with the public API of the tenant. The manual import stays available as a fallback.
+
+### Integrations
+
+#### Threat Brief Detection Manager
+
+- New setting *Keep the Threat Brief correlation rules up to date* (`sync_correlations`), on by default, next to the existing switches for BIOCs, the XQL library and YARA rules. Turned off, correlation rules are neither created, updated nor removed, and a query refused as a BIOC is not turned into a correlation rule.
+
+#### Threat Brief Event Collector
+
+- New command `threatbrief-collect`, for tenants where the platform does not schedule the collector (Cortex XDR): it collects the new rows of every stream into the Threat Brief datasets. Run by the job *Threat Brief - Data Collection*, which the installer creates on Cortex XDR only.
+
+### Playbooks
+
+#### New: Threat Brief - Data Collection
+
+- Hourly job for Cortex XDR. Not used on Cortex XSIAM, where the collector runs by itself.
+
 ## 1.2.4
 
 ### Integrations

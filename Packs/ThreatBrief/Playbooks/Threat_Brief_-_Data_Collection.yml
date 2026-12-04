@@ -1,0 +1,88 @@
+id: Threat Brief - Data Collection
+version: -1
+name: Threat Brief - Data Collection
+description: Hourly job, Cortex XDR only. Collects the new Threat Brief rows into the Threat Brief datasets, on tenants where the platform does not schedule the event collector. Not used on Cortex XSIAM, where the collector runs by itself.
+starttaskid: '0'
+tasks:
+  '0':
+    id: '0'
+    taskid: c23871bf-f1ac-5bfa-8bf8-11111c626500
+    type: start
+    task:
+      id: c23871bf-f1ac-5bfa-8bf8-11111c626500
+      version: -1
+      name: ''
+      description: ''
+      type: start
+      iscommand: false
+      brand: ''
+    separatecontext: false
+    continueonerrortype: ''
+    view: "{\n  \"position\": {\n    \"x\": 450,\n    \"y\": 50\n  }\n}"
+    note: false
+    timertriggers: []
+    ignoreworker: false
+    skipunavailable: false
+    quietmode: 0
+    isoversize: false
+    isautoswitchedtoquietmode: false
+    nexttasks:
+      '#none#':
+      - '1'
+  '1':
+    id: '1'
+    taskid: f4d2ce68-e2a0-5b5e-8be7-7032cba67d39
+    type: regular
+    task:
+      id: f4d2ce68-e2a0-5b5e-8be7-7032cba67d39
+      version: -1
+      name: threatbrief-collect
+      description: Hourly job, Cortex XDR only. Collects the new Threat Brief rows into the Threat Brief datasets, on tenants where the platform does not schedule the event collector. Not used on Cortex XSIAM, where the collector runs by itself.
+      type: regular
+      iscommand: true
+      brand: ThreatBriefEventCollector
+      script: ThreatBriefEventCollector|||threatbrief-collect
+    separatecontext: false
+    continueonerrortype: ''
+    view: "{\n  \"position\": {\n    \"x\": 450,\n    \"y\": 230\n  }\n}"
+    note: false
+    timertriggers: []
+    ignoreworker: false
+    skipunavailable: false
+    quietmode: 0
+    isoversize: false
+    isautoswitchedtoquietmode: false
+    nexttasks:
+      '#none#':
+      - '2'
+    scriptarguments: {}
+  '2':
+    id: '2'
+    taskid: 16cdcbe0-6d17-597c-b6dd-ab68996cb721
+    type: title
+    task:
+      id: 16cdcbe0-6d17-597c-b6dd-ab68996cb721
+      version: -1
+      name: Done
+      description: ''
+      type: title
+      iscommand: false
+      brand: ''
+    separatecontext: false
+    continueonerrortype: ''
+    view: "{\n  \"position\": {\n    \"x\": 450,\n    \"y\": 410\n  }\n}"
+    note: false
+    timertriggers: []
+    ignoreworker: false
+    skipunavailable: false
+    quietmode: 0
+    isoversize: false
+    isautoswitchedtoquietmode: false
+view: "{\n  \"linkLabelsPosition\": {},\n  \"paper\": {\n    \"dimensions\": {\n      \"height\": 420,\n      \"width\": 380,\n      \"x\": 450,\n      \"y\": 50\n    }\n  }\n}"
+inputs: []
+outputs: []
+tests:
+- No tests (auto formatted)
+fromversion: 8.4.0
+marketplaces:
+- marketplacev2
