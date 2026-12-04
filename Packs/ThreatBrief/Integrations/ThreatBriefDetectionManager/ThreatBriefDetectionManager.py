@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 """ Threat Brief Detection Manager
@@ -40,8 +40,8 @@ CR_FIELDS = ["rule_id", "name", "severity", "xql_query", "is_enabled", "descript
              "suppression_fields", "user_defined_severity", "user_defined_category", "mitre_defs", "investigation_query_link",
              "drilldown_query_timeframe", "mapping_strategy", "lookup_mapping"]
 CORE_RULES: list[dict] = json.loads(r'''[{"uuid":"43ec0294-4350-564f-98a7-2bfaf399882d","name":"TB - Core - Endpoint connection to a Threat Brief IP","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter event_type = ENUM.NETWORK and action_remote_ip != null | fields _time, agent_id, agent_hostname, action_remote_ip, action_remote_port, actor_process_image_name, actor_process_image_path, actor_process_image_sha256, actor_process_command_line, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and ip != null | fields ip, action, confidence, campaigns, tb_ioc_score, primary_source, tb_url) as tb tb.ip = action_remote_ip | comp count() as connections, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, action_remote_ip, actor_process_image_name, actor_process_image_path, actor_process_image_sha256, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"An endpoint opened a network connection to an IP address listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Endpoint connection to a Threat Brief IP","alert_category":"INFILTRATION","alert_type":null,"alert_description":"An endpoint opened a network connection to an IP address listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":"actor_process_image_path","actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":"actor_process_image_sha256","agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":"action_remote_ip","action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0011 - Command and Control":["T1071 - Application Layer Protocol"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"993f690d-b86d-5d7e-be90-4ef2fece5533","name":"TB - Core - DNS query for a Threat Brief domain","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter dns_query_name != null | alter qname = lowercase(dns_query_name) | fields _time, agent_id, agent_hostname, qname, actor_process_image_name, actor_process_image_path, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and domain != null | fields domain, action, confidence, campaigns, tb_ioc_score, primary_source, tb_url) as tb tb.domain = qname | comp count() as queries, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, qname, actor_process_image_name, actor_process_image_path, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"An endpoint resolved a domain listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - DNS query for a Threat Brief domain","alert_category":"INFILTRATION","alert_type":null,"alert_description":"An endpoint resolved a domain listed as active by Threat Brief (action block or hunt). Review the Threat Brief article before any automatic response.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":"actor_process_image_path","actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id","dns_query_name":"qname"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0011 - Command and Control":["T1071.004 - Application Layer Protocol: DNS"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"4bc6d312-a6b7-5630-a2db-fcb75933cbb5","name":"TB - Core - Process with a Threat Brief file hash","severity":"SEV_040_HIGH","xql_query":"dataset = xdr_data | filter event_type = ENUM.PROCESS and action_process_image_sha256 != null | alter sha = lowercase(action_process_image_sha256) | fields _time, agent_id, agent_hostname, sha, action_process_image_name, action_process_image_path, action_process_image_command_line, actor_process_image_name, actor_effective_username | join type = inner (dataset = threatbrief_iocs_raw | alter malware = json_extract_scalar_array(malware, \"$\"), campaigns = json_extract_scalar_array(campaigns, \"$\") | dedup story_id by desc ingested_at | filter ioc_status = \"active\" and action in (\"block\", \"hunt\") and sha256 != null | fields sha256, action, campaigns, malware, tb_ioc_score, primary_source, tb_url) as tb tb.sha256 = sha | comp count() as executions, min(_time) as first_time, max(_time) as last_time by agent_id, agent_hostname, sha, action_process_image_name, action_process_image_path, actor_process_image_name, actor_effective_username, action, tb_ioc_score, primary_source, tb_url","description":"A process whose SHA-256 is listed as active by Threat Brief started on an endpoint. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Process with a Threat Brief file hash","alert_category":"DROPPER","alert_type":null,"alert_description":"A process whose SHA-256 is listed as active by Threat Brief started on an endpoint.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":"actor_process_image_name","actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"agent_hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":"actor_effective_username","agent_id":"agent_id","action_process_image_sha256":"sha","action_process_image_name":"action_process_image_name","action_process_image_path":"action_process_image_path"},"execution_mode":"SCHEDULED","search_window":"15 minutes","simple_schedule":null,"timezone":"UTC","crontab":"*/15 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["agent_hostname","agent_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0002 - Execution":["T1204 - User Execution"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"96ccc169-6f31-5f03-a1cc-94c13d0bcd1b","name":"TB - Core - Reported software artifact installed (Cortex AES)","severity":"SEV_040_HIGH","xql_query":"dataset = koi_koi_raw | filter source_log_type = \"Audit\" and type = \"extensions\" and action in (\"installed\", \"updated\") | alter koi_join_key = lowercase(concat(coalesce(marketplace, platform), \":\", if(marketplace in (\"vsc\", \"cursor\"), object_name, object_id))) | join type = inner (dataset = threatbrief_artifacts_raw | dedup story_id by desc ingested_at | filter koi_join_key != null and aes_action = \"block\" | fields koi_join_key, artifact_version, artifact_status, incident_category, tb_url) as tb tb.koi_join_key = koi_join_key | filter artifact_version = null or artifact_version = item_version | comp count() as events, max(_time) as last_time by hostname, platform, marketplace, object_name, item_version, artifact_status, incident_category, tb_url","description":"Cortex AES sees, on an endpoint, a package, extension, MCP server or model reported as malicious or compromised by Threat Brief. Requires the Cortex AES (Koi) data source. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Reported software artifact installed (Cortex AES)","alert_category":"DROPPER","alert_type":null,"alert_description":"Cortex AES sees, on an endpoint, a package, extension, MCP server or model reported as malicious or compromised by Threat Brief. Requires the Cortex AES (Koi) data source.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":null,"actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":"hostname","action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":null},"execution_mode":"SCHEDULED","search_window":"1 hours","simple_schedule":null,"timezone":"UTC","crontab":"0 * * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["hostname"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0001 - Initial Access":["T1195 - Supply Chain Compromise"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null},{"uuid":"593eaa0b-179e-5dd5-9c96-6d8780fcecab","name":"TB - Core - Exploited CVE present on assets","severity":"SEV_030_MEDIUM","xql_query":"dataset = va_cves | filter affected_hosts_count > 0 | fields cve_id, name, severity, affected_hosts_count, affected_hosts, affected_products | join type = inner (dataset = threatbrief_vulns_raw | dedup story_id by desc ingested_at | filter exploitation_status = \"exploited\" or kev = true | fields cve_id as tb_cve, kev, kev_due_date, kev_overdue, epss_score, risk_score_tb, tb_url) as tb tb.tb_cve = cve_id | fields cve_id, name, severity, affected_hosts_count, affected_products, kev, kev_due_date, kev_overdue, epss_score, risk_score_tb, tb_url","description":"A CVE that Threat Brief reports as exploited (or listed in CISA KEV) affects assets in the vulnerability assessment data of the tenant. Threat Brief data is experimental CTI (TLP:CLEAR): validate before automatic response.","action":"ALERTS","dataset":"alerts","alert_name":"Threat Brief - Exploited CVE present on assets","alert_category":"OTHER","alert_type":null,"alert_description":"A CVE that Threat Brief reports as exploited (or listed in CISA KEV) affects assets in the vulnerability assessment data of the tenant.","alert_domain":"DOMAIN_SECURITY","alert_fields":{"actor_process_image_name":null,"actor_process_image_path":null,"actor_process_command_line":null,"agent_device_domain":null,"actor_process_image_sha256":null,"agent_hostname":null,"action_local_ip":null,"action_remote_ip":null,"action_remote_port":null,"actor_effective_username":null},"execution_mode":"SCHEDULED","search_window":"1 days","simple_schedule":null,"timezone":"UTC","crontab":"15 9 * * *","suppression_enabled":true,"suppression_duration":"1 hours","suppression_fields":["cve_id"],"user_defined_severity":null,"user_defined_category":null,"mitre_defs":{"TA0001 - Initial Access":["T1190 - Exploit Public-Facing Application"]},"investigation_query_link":null,"drilldown_query_timeframe":"ALERT","mapping_strategy":"CUSTOM","lookup_mapping":null}]''')
-DASHBOARDS_FILE_VERSION = "1.2.0"
-PACK_VERSION = "1.2.3"  # currentVersion of pack_metadata.json (a test checks it)
+DASHBOARDS_FILE_VERSION = "1.3.0"
+PACK_VERSION = "1.2.4"  # currentVersion of pack_metadata.json (a test checks it)
 
 
 def h12(text: str) -> str:
@@ -151,6 +151,44 @@ class XClient(BaseClient):
     def yara_delete(self, rule_ids: list[str]) -> dict:
         r = self.post("/public_api/v1/yara/delete", {"request_data": {"rule_ids": rule_ids}})
         return r.get("reply") or r
+
+    def _action(self, path: str, data: dict) -> dict:
+        """Calls a response action and returns {action_id, error}: the tenant answers a refusal with a JSON reply and a
+        4xx or 5xx status, which is reported in words instead of raised."""
+        r = self._http_request("POST", path, ok_codes=(200, 400, 402, 403, 404, 500, 599), resp_type="response",
+                               json_data={"request_data": data})
+        try:
+            reply = (r.json() or {}).get("reply") or {}
+        except ValueError:
+            reply = {}
+        if r.status_code == 200 and isinstance(reply, dict) and reply.get("action_id"):
+            return {"action_id": reply["action_id"], "error": ""}
+        if r.status_code == 402:
+            return {"action_id": None, "error": "the tenant has no license with endpoints, or YARA rules and scans are not enabled"}
+        if r.status_code == 403:
+            return {"action_id": None, "error": "the Cortex XSIAM API key of this instance cannot run response actions: "
+                                                "its role needs Response > Action Center > View/Edit"}
+        detail = reply.get("err_extra") or reply.get("err_msg") if isinstance(reply, dict) else ""
+        return {"action_id": None, "error": str(detail or r.text[:200] or f"HTTP {r.status_code}")}
+
+    def yara_scan_start(self, name: str, rule_ids: list[str], endpoint_ids: list[str], scope_type: str, paths: list[str]) -> dict:
+        data: dict = {"scan_name": name, "rule_ids": rule_ids, "endpoint_ids": endpoint_ids}
+        if scope_type:
+            data.update(scope_type=scope_type, scope_content=paths)
+        return self._action("/public_api/v1/endpoints/start_yara_scan/", data)
+
+    def yara_scan_abort(self, action_id: int) -> dict:
+        return self._action("/public_api/v1/endpoints/abort_yara_scan/", {"action_id": action_id})
+
+    def endpoints(self, field: str, values: list[str]) -> list[dict]:
+        """Endpoints matching a list of IDs (endpoint_id_list) or of host names (hostname), 100 values per call."""
+        out = []
+        for i in range(0, len(values), 100):
+            r = self.post("/public_api/v1/endpoints/get_endpoint/", {"request_data": {
+                "filters": [{"field": field, "operator": "in", "value": values[i:i + 100]}], "search_from": 0, "search_to": 100}})
+            reply = r.get("reply") or {}
+            out += (reply.get("endpoints") if isinstance(reply, dict) else reply) or []
+        return out
 
     def xql(self, query: str, minutes: int, limit: int = 1000) -> dict:
         """Runs an XQL query and returns {status, data, error}."""
@@ -481,6 +519,129 @@ def sync_yara(tb: dict, x, rep: dict, dry_run: bool) -> None:
 
 
 """ SYNC """
+
+
+YARA_SCAN_RULES = 500  # limits of one scan, set by the platform
+YARA_SCAN_ENDPOINTS = 2000
+YARA_SCAN_PATHS = 50
+YARA_SCAN_CONFIRM = 100  # above this number of endpoints the analyst confirms
+YARA_SCAN_AGENT = (9, 4)
+YARA_NAME_DATE = re.compile(r"^TB_(\d{4})(\d{2})(\d{2})_")
+
+
+def yara_scan_rules(have: list[dict], names: list[str], days: int | None, today: datetime) -> tuple[list[dict], list[str]]:
+    """Threat Brief rules of the tenant picked for a scan, and the requested names that match none. Only rules that carry
+    the Threat Brief marker are ever picked. A name matches a rule exactly or as a part of its name, whatever the case;
+    days keeps the rules dated (TB_YYYYMMDD_ in the name) within the last N days."""
+    owned = sorted((r for r in have if r.get("id") and r.get("name") and yara_owner(r.get("rule_content") or "")),
+                   key=lambda r: r["name"], reverse=True)
+    if days is not None:
+        floor = (today - timedelta(days=days)).strftime("%Y%m%d")
+        owned = [r for r in owned if (m := YARA_NAME_DATE.match(r["name"])) and "".join(m.groups()) >= floor]
+    if not names:
+        return owned, []
+    picked, unknown = [], []
+    for n in names:
+        low = n.lower()
+        hit = [r for r in owned if r["name"].lower() == low] or [r for r in owned if low in r["name"].lower()]
+        if not hit:
+            unknown.append(n)
+        picked += [r for r in hit if r not in picked]
+    return picked, unknown
+
+
+def yara_scan_targets(x, endpoint_ids: list[str], hostnames: list[str]) -> tuple[list[dict], list[str]]:
+    """Endpoints that can run a YARA scan (Windows, agent 9.4 or later, connected) and the reason each other one is left out."""
+    found: dict[str, dict] = {}
+    skipped = []
+    for field, values in (("endpoint_id_list", endpoint_ids), ("hostname", hostnames)):
+        if not values:
+            continue
+        got = x.endpoints(field, values)
+        key = "endpoint_id" if field == "endpoint_id_list" else "endpoint_name"
+        seen = {str(e.get(key) or "").lower() for e in got}
+        skipped += [f"{v}: no such endpoint" for v in values if v.lower() not in seen]
+        found.update({e["endpoint_id"]: e for e in got if e.get("endpoint_id")})
+    ok = []
+    for e in found.values():
+        name = e.get("endpoint_name") or e["endpoint_id"]
+        version = tuple(int(n) for n in re.findall(r"\d+", str(e.get("endpoint_version") or ""))[:2])
+        if "WINDOWS" not in str(e.get("os_type") or "").upper():
+            skipped.append(f"{name}: not a Windows endpoint")
+        elif version < YARA_SCAN_AGENT:
+            skipped.append(f"{name}: agent {e.get('endpoint_version') or 'unknown'}, YARA scans need 9.4 or later")
+        elif str(e.get("endpoint_status") or "").upper() != "CONNECTED":
+            skipped.append(f"{name}: {str(e.get('endpoint_status') or 'unknown status').lower()}")
+        else:
+            ok.append(e)
+    return sorted(ok, key=lambda e: str(e.get("endpoint_name") or "")), list(dict.fromkeys(skipped))
+
+
+def yara_scan(x, args: dict, today: datetime) -> dict:
+    """Starts one YARA scan with Threat Brief rules on the endpoints the analyst names. Never called by a job or a playbook
+    of the pack: a scan reads the disks of the endpoints, it is an analyst's decision."""
+    endpoint_ids, hostnames = argToList(args.get("endpoint_ids")), argToList(args.get("hostnames"))
+    if not endpoint_ids and not hostnames:
+        raise DemistoException("Name the endpoints to scan: endpoint_ids or hostnames.")
+    scope_type, paths = str(args.get("scope_type") or "").lower(), argToList(args.get("scope_paths"))
+    full = argToBoolean(args.get("full_scan") or False)
+    if scope_type not in ("", "include", "exclude"):
+        raise DemistoException("scope_type is include or exclude.")
+    if bool(scope_type) != bool(paths):
+        raise DemistoException("scope_type and scope_paths go together.")
+    if not scope_type and not full:
+        raise DemistoException("Give the folders to scan (scope_type=include scope_paths=C:\\Users), or full_scan=true to scan "
+                               "the whole file system of each endpoint.")
+    if scope_type and full:
+        raise DemistoException("full_scan=true scans everything: remove scope_type and scope_paths, or remove full_scan.")
+    if len(paths) > YARA_SCAN_PATHS:
+        raise DemistoException(f"A scan takes {YARA_SCAN_PATHS} paths at most.")
+    if any("/" in p for p in paths):
+        raise DemistoException("Paths use the Windows format with backslashes, for example C:\\Users or %WINDIR%\\System32.")
+    days = arg_to_number(args.get("days"))
+    rules, unknown = yara_scan_rules(x.yara_rules(), argToList(args.get("rules")), days, today)
+    if unknown:
+        raise DemistoException(f"No Threat Brief YARA rule matches: {', '.join(unknown)}. Nothing was started.")
+    if not rules:
+        raise DemistoException("No Threat Brief YARA rule matches this selection on the tenant. Run threatbrief-sync-detections "
+                               "first, or widen days.")
+    if len(rules) > YARA_SCAN_RULES:
+        raise DemistoException(f"{len(rules)} rules selected, a scan takes {YARA_SCAN_RULES} at most: narrow with days or rules.")
+    targets, skipped = yara_scan_targets(x, endpoint_ids, hostnames)
+    if not targets:
+        raise DemistoException("No endpoint can run this scan. " + "; ".join(skipped[:20]))
+    if len(targets) > YARA_SCAN_ENDPOINTS:
+        raise DemistoException(f"{len(targets)} endpoints, a scan takes {YARA_SCAN_ENDPOINTS} at most.")
+    if len(targets) > YARA_SCAN_CONFIRM and not argToBoolean(args.get("confirm") or False):
+        raise DemistoException(f"{len(targets)} endpoints would be scanned: add confirm=true to start a scan on more than "
+                               f"{YARA_SCAN_CONFIRM} endpoints.")
+    name = (str(args.get("scan_name") or "").strip() or f"Threat Brief {today.strftime('%Y-%m-%d %H:%M')} UTC")[:100]
+    dry = argToBoolean(args.get("dry_run") or False)
+    out = {"ScanName": name, "ActionID": None, "DryRun": dry, "RuleCount": len(rules), "Rules": [r["name"] for r in rules],
+           "EndpointCount": len(targets), "Endpoints": [e.get("endpoint_name") or e["endpoint_id"] for e in targets],
+           "Skipped": skipped, "ScopeType": scope_type or "full", "ScopePaths": paths}
+    if dry:
+        return out
+    res = x.yara_scan_start(name, [r["id"] for r in rules], [e["endpoint_id"] for e in targets], scope_type, paths)
+    if not res["action_id"]:
+        raise DemistoException(f"The tenant refused the scan: {res['error']}")
+    out["ActionID"] = res["action_id"]
+    return out
+
+
+def yara_scan_md(out: dict) -> str:
+    scope = "the whole file system" if out["ScopeType"] == "full" else f"{out['ScopeType']} {', '.join(out['ScopePaths'])}"
+    head = "Threat Brief YARA scan, dry run (nothing started)" if out["DryRun"] else f"Threat Brief YARA scan started, action {out['ActionID']}"
+    count = lambda n, word: f"{n} {word}" + ("" if n == 1 else "s")  # noqa: E731
+    lines = [f"### {head}", f"**{out['ScanName']}**: {count(out['RuleCount'], 'rule')} on {count(out['EndpointCount'], 'endpoint')}, scope: {scope}."]
+    lines.append("**Endpoints:** " + ", ".join(out["Endpoints"][:30]) + (f" and {out['EndpointCount'] - 30} more" if out["EndpointCount"] > 30 else ""))
+    lines.append("**Rules:** " + ", ".join(out["Rules"][:30]) + (f" and {out['RuleCount'] - 30} more" if out["RuleCount"] > 30 else ""))
+    if out["Skipped"]:
+        lines.append(f"**Left out** ({len(out['Skipped'])}): " + "; ".join(out["Skipped"][:30]))
+    if not out["DryRun"]:
+        lines.append("Follow the scan in the Action Center, read the matches in the dataset xdr_yara_scan_data, stop it with "
+                     f"`!threatbrief-yara-scan-abort action_id={out['ActionID']}`.")
+    return "\n".join(lines)
 
 
 def sync(tb: TBClient, x: XClient, params: dict, dry_run: bool) -> dict:
@@ -847,6 +1008,20 @@ def main() -> None:  # pragma: no cover
             rep = enrich(x, arg_to_number(args.get("hours")) or 3)
             return_results(CommandResults(readable_output=f"Threat Brief enrichment: {rep}", outputs_prefix="ThreatBrief.Enrich", outputs=rep,
                                           ignore_auto_extract=True))
+        elif cmd == "threatbrief-yara-scan":
+            out = yara_scan(x, args, datetime.now(timezone.utc))
+            return_results(CommandResults(readable_output=yara_scan_md(out), outputs_prefix="ThreatBrief.YaraScan", outputs=out,
+                                          ignore_auto_extract=True))
+        elif cmd == "threatbrief-yara-scan-abort":
+            action_id = arg_to_number(args.get("action_id"), required=True)
+            res = x.yara_scan_abort(action_id)
+            if not res["action_id"]:
+                raise DemistoException(f"The tenant refused to stop the scan: {res['error']}")
+            return_results(CommandResults(
+                readable_output=f"Threat Brief YARA scan {action_id}: stop requested (abort action {res['action_id']}). Endpoints "
+                                "that already finished keep their results.",
+                outputs_prefix="ThreatBrief.YaraScanAbort", outputs={"ActionID": action_id, "AbortActionID": res["action_id"]},
+                ignore_auto_extract=True))
         else:
             raise NotImplementedError(cmd)
     except Exception as exc:  # noqa: BLE001

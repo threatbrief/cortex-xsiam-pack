@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from xql_arrays import inline  # noqa: E402
 OUT = ROOT / "dist"  # one file with the four dashboards, imported once (Dashboard Manager > Import)
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 LANG = "en"
 DAY, WEEK, MONTH = 86_400_000, 7 * 86_400_000, 30 * 86_400_000
 
@@ -185,6 +185,14 @@ DASHBOARDS = {
                        f'{latest("article")} '
                        '| sort desc severity_score, asc section_rank, asc item_rank | fields edition_date, severity, title, soc_action, tb_url',
                        width=100, height=460, time=DAY * 2),
+            ],
+            [
+                widget("YARA scan matches, Threat Brief rules (30 days)",
+                       "Files matched by a Threat Brief YARA rule during an on-demand YARA scan (dataset xdr_yara_scan_data). "
+                       "Empty until a scan is run; YARA scans need Windows endpoints with agent 9.4 or later.",
+                       'dataset = xdr_yara_scan_data | filter yara_rule_name ~= "^TB_" | sort desc _time '
+                       '| fields _time, endpoint_name, yara_rule_name, file_name, file_paths, file_sha256, file_signer, scan_id',
+                       width=100, height=380, time=MONTH),
             ],
         ],
     },
@@ -435,6 +443,9 @@ DRILLS: dict[tuple[str, str], tuple] = {
     ("ThreatBrief_SecOps", "Indicators to block"): xql(HUNT),
     ("ThreatBrief_SecOps", "CISA KEV due dates"): URL_ROW,
     ("ThreatBrief_SecOps", "Articles and SOC actions (latest edition)"): URL_ROW,
+    ("ThreatBrief_SecOps", "YARA scan matches, Threat Brief rules (30 days)"): xql(
+        'dataset = xdr_data | filter action_file_sha256 = $row.file_sha256 or action_process_image_sha256 = $row.file_sha256 '
+        '| fields _time, agent_hostname, event_type, action_file_path, actor_process_image_name, action_process_image_sha256'),
     # Exec
     ("ThreatBrief_Exec", "Critical and high news (7 days)"): xql(f'{news("article")}{recent(7)} | filter severity in ("critical", "high") {ART_FIELDS}'),
     ("ThreatBrief_Exec", "Exploited vulnerabilities (30 days)"): xql(f'{VULNS}{recent(30, "last_cited_tb")} | filter exploitation_status = "exploited" {CVE_FIELDS}'),

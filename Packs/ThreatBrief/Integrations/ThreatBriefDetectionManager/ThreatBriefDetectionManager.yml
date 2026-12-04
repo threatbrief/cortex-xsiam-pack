@@ -139,6 +139,96 @@ script:
     - contextPath: ThreatBrief.Enrich.commented
       description: Number of alerts commented.
       type: Number
+  - arguments:
+    - description: Comma-separated endpoint IDs to scan. Give endpoint_ids, hostnames, or both.
+      isArray: true
+      name: endpoint_ids
+    - description: Comma-separated host names to scan.
+      isArray: true
+      name: hostnames
+    - description: Threat Brief YARA rules to run, by name or part of a name, comma-separated. Empty runs every Threat Brief rule of the tenant (see days).
+      isArray: true
+      name: rules
+    - description: Keeps the Threat Brief rules published in the last N days. Empty keeps them all (90 days are kept on the tenant).
+      name: days
+    - auto: PREDEFINED
+      description: Whether scope_paths are the only paths scanned (include) or the paths skipped (exclude).
+      name: scope_type
+      predefined:
+      - include
+      - exclude
+    - description: Comma-separated Windows paths, 50 at most, for example C:\Users,%WINDIR%\System32 or a wildcard such as *.exe.
+      isArray: true
+      name: scope_paths
+    - auto: PREDEFINED
+      defaultValue: 'false'
+      description: Scans the whole file system of each endpoint. Required when no scope is given, so that a full scan is never started by omission.
+      name: full_scan
+      predefined:
+      - 'true'
+      - 'false'
+    - description: Name of the scan in the Action Center, 100 characters at most. Default "Threat Brief" and the date.
+      name: scan_name
+    - auto: PREDEFINED
+      defaultValue: 'false'
+      description: Required to start a scan on more than 100 endpoints.
+      name: confirm
+      predefined:
+      - 'true'
+      - 'false'
+    - auto: PREDEFINED
+      defaultValue: 'false'
+      description: If true, reports the rules and endpoints that would be scanned without starting anything.
+      name: dry_run
+      predefined:
+      - 'true'
+      - 'false'
+    description: Starts an on-demand YARA scan with Threat Brief rules on the endpoints you name (Windows, agent 9.4 or later, connected). Run by an analyst only, the pack never starts a scan by itself. The Cortex XSIAM API key of the instance needs Response > Action Center > View/Edit.
+    name: threatbrief-yara-scan
+    outputs:
+    - contextPath: ThreatBrief.YaraScan.ActionID
+      description: Action ID of the scan, to follow it in the Action Center or to stop it.
+      type: Number
+    - contextPath: ThreatBrief.YaraScan.ScanName
+      description: Name of the scan.
+      type: String
+    - contextPath: ThreatBrief.YaraScan.RuleCount
+      description: Number of rules run.
+      type: Number
+    - contextPath: ThreatBrief.YaraScan.Rules
+      description: Names of the rules run.
+      type: Unknown
+    - contextPath: ThreatBrief.YaraScan.EndpointCount
+      description: Number of endpoints scanned.
+      type: Number
+    - contextPath: ThreatBrief.YaraScan.Endpoints
+      description: Names of the endpoints scanned.
+      type: Unknown
+    - contextPath: ThreatBrief.YaraScan.Skipped
+      description: Endpoints left out, each with the reason.
+      type: Unknown
+    - contextPath: ThreatBrief.YaraScan.ScopeType
+      description: include, exclude or full.
+      type: String
+    - contextPath: ThreatBrief.YaraScan.ScopePaths
+      description: Paths of the scope.
+      type: Unknown
+    - contextPath: ThreatBrief.YaraScan.DryRun
+      description: True when nothing was started.
+      type: Boolean
+  - arguments:
+    - description: Action ID returned by threatbrief-yara-scan.
+      name: action_id
+      required: true
+    description: Stops a running YARA scan. Endpoints that already finished keep their results.
+    name: threatbrief-yara-scan-abort
+    outputs:
+    - contextPath: ThreatBrief.YaraScanAbort.ActionID
+      description: Action ID of the scan stopped.
+      type: Number
+    - contextPath: ThreatBrief.YaraScanAbort.AbortActionID
+      description: Action ID of the abort action.
+      type: Number
   dockerimage: demisto/python3:3.12.13.10116658
   runonce: false
   script: '-'

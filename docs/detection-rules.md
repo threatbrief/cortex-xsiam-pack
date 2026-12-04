@@ -83,6 +83,34 @@ Cortex XSIAM has no update call for a YARA rule and rewrites the text it stores 
 
 A failure of the YARA calls is reported in the sync and never stops the rest of it.
 
+### Run a YARA scan with Threat Brief rules
+
+From pack 1.2.4 an analyst can start the scan from the War Room, without looking up rule IDs:
+
+```
+!threatbrief-yara-scan hostnames="WS-0142,WS-0177" days=7 scope_type=include scope_paths="C:\Users,C:\ProgramData"
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `hostnames`, `endpoint_ids` | The endpoints to scan. One of the two is required. |
+| `rules` | Rule names or parts of names. Empty: every Threat Brief rule of the tenant. |
+| `days` | Only the rules published in the last N days. |
+| `scope_type`, `scope_paths` | `include` or `exclude`, with up to 50 Windows paths (`C:\Users`, `%WINDIR%\System32`, `*.exe`). |
+| `full_scan` | `true` to scan the whole file system. Required when no scope is given: a full scan is never started by omission. |
+| `confirm` | `true` to scan more than 100 endpoints. |
+| `scan_name` | Name shown in the Action Center. Default: *Threat Brief* and the date. |
+| `dry_run` | `true` lists the rules and endpoints and starts nothing. |
+
+What the command does and does not do:
+
+- It runs **only** rules that carry the Threat Brief marker, never another YARA rule of the tenant.
+- It leaves out the endpoints that cannot run a YARA scan (not Windows, agent older than 9.4, not connected) and lists them with the reason. Cortex XSIAM limits one scan to 500 rules and 2,000 endpoints, and runs one YARA scan per endpoint at a time.
+- It returns the action ID. Follow the scan in **Action Center**; read the matches in the dataset `xdr_yara_scan_data` or in the SecOps dashboard; stop it with `!threatbrief-yara-scan-abort action_id=<id>`.
+- **No job and no playbook of the pack calls it.** A scan reads the disks of the endpoints: it stays an analyst's decision.
+
+The Cortex XSIAM API key of the Detection Manager instance needs *Response > Action Center > View/Edit* for these two commands. Leave the permission out if you do not want scans started from the pack: the sync, the review and the enrichment do not use it.
+
 ## Weekly review
 
 The job **Threat Brief - Detection Review** writes a report in its War Room every Monday:

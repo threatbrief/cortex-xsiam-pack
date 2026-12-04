@@ -1,6 +1,8 @@
 import json
 import re
 
+import pytest
+
 import ThreatBriefDetectionManager as dm
 
 
@@ -493,3 +495,131 @@ def test_yara_split_sees_rules_declared_on_one_line_and_ignores_literals():
     imports, rules = dm.yara_split(src)
     assert imports == 'import "pe"' and [n for n, _ in rules] == ["A", "B", "C"]
     assert rules[0][1].endswith("condition: $a }") and rules[2][1].startswith("private rule C")
+
+
+# ------------------------------------------------------------------ YARA scan, started by an analyst only
+class ScanX:
+    """Tenant seen by the scan command: synced YARA rules, endpoints, and the scans it was asked to start."""
+
+    def __init__(self, rules, refuse=""):
+        self.rules, self.refuse, self.started, self.aborted = rules, refuse, [], []
+        self.eps = [
+            {"endpoint_id": "e1", "endpoint_name": "WS-01", "os_type": "AGENT_OS_WINDOWS", "endpoint_version": "9.4.0.498", "endpoint_status": "CONNECTED"},
+            {"endpoint_id": "e2", "endpoint_name": "WS-02", "os_type": "AGENT_OS_WINDOWS", "endpoint_version": "9.3.0.231", "endpoint_status": "CONNECTED"},
+            {"endpoint_id": "e3", "endpoint_name": "SRV-LNX", "os_type": "AGENT_OS_LINUX", "endpoint_version": "9.4.0.10", "endpoint_status": "CONNECTED"},
+            {"endpoint_id": "e4", "endpoint_name": "WS-04", "os_type": "AGENT_OS_WINDOWS", "endpoint_version": "9.6.0.12", "endpoint_status": "DISCONNECTED"},
+            {"endpoint_id": "e5", "endpoint_name": "WS-05", "os_type": "AGENT_OS_WINDOWS", "endpoint_version": "9.6.0.12", "endpoint_status": "CONNECTED"},
+        ] + [{"endpoint_id": f"m{i}", "endpoint_name": f"MANY-{i:03d}", "os_type": "AGENT_OS_WINDOWS", "endpoint_version": "9.4.1",
+              "endpoint_status": "CONNECTED"} for i in range(120)]
+
+    def yara_rules(self):
+        return [dict(r) for r in self.rules]
+
+    def endpoints(self, field, values):
+        key = "endpoint_id" if field == "endpoint_id_list" else "endpoint_name"
+        low = {v.lower() for v in values}
+        return [dict(e) for e in self.eps if e[key].lower() in low]
+
+    def yara_scan_start(self, name, rule_ids, endpoint_ids, scope_type, paths):
+        if self.refuse:
+            return {"action_id": None, "error": self.refuse}
+        self.started.append({"name": name, "rule_ids": rule_ids, "endpoint_ids": endpoint_ids, "scope_type": scope_type, "paths": paths})
+        return {"action_id": 4200 + len(self.started), "error": ""}
+
+
+def scan_tenant(refuse=""):
+    tb, x = yara_setup(Y1, Y2)
+    dm.sync(tb, x, PY, dry_run=False)
+    rules = [dict(r, id=f"id-{r['name']}") for r in x.yara_rules()]
+    rules.append({"id": "id-foreign", "name": "TB_20261203_not_ours", "rule_content": 'rule TB_20261203_not_ours { strings: $a = "x" condition: $a }'})
+    return ScanX(rules, refuse)
+
+
+NOW = dm.datetime(2026, 12, 4, 10, 30, tzinfo=dm.timezone.utc)
+SCOPE = {"scope_type": "include", "scope_paths": "C:\\Users,%WINDIR%\\Temp"}
+
+
+def test_yara_scan_runs_only_threat_brief_rules_on_eligible_endpoints():
+    x = scan_tenant()
+    out = dm.yara_scan(x, dict(SCOPE, hostnames="ws-01,WS-02,SRV-LNX,WS-04,ghost", endpoint_ids="e5"), NOW)
+    # a rule without the Threat Brief marker is never run, even with a TB_ name
+    assert out["Rules"] == ["TB_20261202_second", "TB_20261202_first", "TB_20261201_demo"] and out["ActionID"] == 4201
+    assert out["Endpoints"] == ["WS-01", "WS-05"] and out["ScanName"] == "Threat Brief 2026-12-04 10:30 UTC"
+    assert sorted(s.split(":")[0] for s in out["Skipped"]) == ["SRV-LNX", "WS-02", "WS-04", "ghost"]
+    assert any("9.4 or later" in s for s in out["Skipped"]) and any("no such endpoint" in s for s in out["Skipped"])
+    sent = x.started[0]
+    assert sent["endpoint_ids"] == ["e1", "e5"] and sent["scope_type"] == "include" and sent["paths"] == ["C:\\Users", "%WINDIR%\\Temp"]
+    assert sent["rule_ids"] == ["id-TB_20261202_second", "id-TB_20261202_first", "id-TB_20261201_demo"]
+    text = dm.yara_scan_md(out)
+    assert "3 rules on 2 endpoints" in text and "1 rule on 1 endpoint," in dm.yara_scan_md(dict(out, RuleCount=1, EndpointCount=1))
+    x.eps.append(dict(x.eps[1], endpoint_id="e2-bis"))  # two records with the same host name: one line, not two
+    twice = dm.yara_scan(x, dict(SCOPE, hostnames="WS-01,WS-02", dry_run="true"), NOW)
+    assert twice["Skipped"] == ["WS-02: agent 9.3.0.231, YARA scans need 9.4 or later"]
+    assert "action 4201" in text and "xdr_yara_scan_data" in text and "threatbrief-yara-scan-abort action_id=4201" in text
+
+
+def test_yara_scan_selection_by_name_and_days():
+    x = scan_tenant()
+    by_name = dm.yara_scan(x, dict(SCOPE, endpoint_ids="e1", rules="demo, tb_20261202_FIRST", dry_run="true"), NOW)
+    assert by_name["Rules"] == ["TB_20261201_demo", "TB_20261202_first"] and by_name["DryRun"] and by_name["ActionID"] is None
+    assert x.started == [] and "dry run" in dm.yara_scan_md(by_name)
+    recent = dm.yara_scan(x, dict(SCOPE, endpoint_ids="e1", days="2", dry_run="true"), NOW)
+    assert recent["Rules"] == ["TB_20261202_second", "TB_20261202_first"]
+    with pytest.raises(Exception, match="No Threat Brief YARA rule matches: not_ours, nope"):  # an unknown name stops everything
+        dm.yara_scan(x, dict(SCOPE, endpoint_ids="e1", rules="demo,not_ours,nope"), NOW)
+    with pytest.raises(Exception, match="No Threat Brief YARA rule matches this selection"):
+        dm.yara_scan(x, dict(SCOPE, endpoint_ids="e1", days="0"), dm.datetime(2027, 3, 1, tzinfo=dm.timezone.utc))
+    assert x.started == []
+
+
+def test_yara_scan_guards():
+    x = scan_tenant()
+    cases = [
+        ({"endpoint_ids": "e1"}, "full_scan=true"),  # a full disk scan is never started by omission
+        ({"endpoint_ids": "e1", "scope_type": "include"}, "go together"),
+        ({"endpoint_ids": "e1", "scope_paths": "C:\\Users"}, "go together"),
+        ({"endpoint_ids": "e1", "scope_type": "only", "scope_paths": "C:\\Users"}, "include or exclude"),
+        ({"endpoint_ids": "e1", "scope_type": "include", "scope_paths": "C:/Users"}, "backslashes"),
+        ({"endpoint_ids": "e1", "full_scan": "true", **SCOPE}, "remove"),
+        (dict(SCOPE), "endpoint_ids or hostnames"),
+        (dict(SCOPE, endpoint_ids="e2,e3,e4"), "No endpoint can run this scan"),
+        (dict(SCOPE, endpoint_ids="e1", scope_paths=",".join(f"C:\\d{i}" for i in range(51))), "50 paths"),
+        (dict(SCOPE, endpoint_ids=",".join(f"m{i}" for i in range(120))), "confirm=true"),
+    ]
+    for args, message in cases:
+        with pytest.raises(Exception, match=message):
+            dm.yara_scan(x, args, NOW)
+    assert x.started == []
+    big = dm.yara_scan(x, dict(SCOPE, endpoint_ids=",".join(f"m{i}" for i in range(120)), confirm="true", scan_name="n" * 150), NOW)
+    assert big["EndpointCount"] == 120 and len(big["ScanName"]) == 100
+    full = dm.yara_scan(x, {"endpoint_ids": "e1", "full_scan": "true"}, NOW)
+    assert full["ScopeType"] == "full" and x.started[-1]["scope_type"] == "" and "whole file system" in dm.yara_scan_md(full)
+
+
+def test_yara_scan_refusal_is_reported_in_words():
+    x = scan_tenant(refuse="no eligible agents were found for the scan")
+    with pytest.raises(Exception, match="The tenant refused the scan: no eligible agents"):
+        dm.yara_scan(x, dict(SCOPE, endpoint_ids="e1"), NOW)
+
+
+def test_yara_scan_calls_the_documented_routes(requests_mock):
+    x = dm.XClient("https://api-tenant.example", "7", "secret", True, False)
+    start = requests_mock.post("https://api-tenant.example/public_api/v1/endpoints/start_yara_scan/", json={"reply": {"action_id": 18423}})
+    assert x.yara_scan_start("n", ["r1"], ["e1"], "", []) == {"action_id": 18423, "error": ""}
+    assert start.last_request.json() == {"request_data": {"scan_name": "n", "rule_ids": ["r1"], "endpoint_ids": ["e1"]}}
+    x.yara_scan_start("n", ["r1"], ["e1"], "exclude", ["C:\\Windows"])
+    assert start.last_request.json()["request_data"] == {"scan_name": "n", "rule_ids": ["r1"], "endpoint_ids": ["e1"],
+                                                         "scope_type": "exclude", "scope_content": ["C:\\Windows"]}
+    requests_mock.post("https://api-tenant.example/public_api/v1/endpoints/start_yara_scan/", status_code=599,
+                       json={"reply": {"err_code": 400, "err_msg": "invalid input", "err_extra": "no eligible agents were found"}})
+    assert x.yara_scan_start("n", ["r1"], ["e1"], "", [])["error"] == "no eligible agents were found"
+    requests_mock.post("https://api-tenant.example/public_api/v1/endpoints/start_yara_scan/", status_code=403, json={"reply": {}})
+    assert "Response > Action Center > View/Edit" in x.yara_scan_start("n", ["r1"], ["e1"], "", [])["error"]
+    requests_mock.post("https://api-tenant.example/public_api/v1/endpoints/start_yara_scan/", status_code=402, json={"reply": {}})
+    assert "license" in x.yara_scan_start("n", ["r1"], ["e1"], "", [])["error"]
+    abort = requests_mock.post("https://api-tenant.example/public_api/v1/endpoints/abort_yara_scan/", json={"reply": {"action_id": 184924}})
+    assert x.yara_scan_abort(18423)["action_id"] == 184924 and abort.last_request.json() == {"request_data": {"action_id": 18423}}
+    eps = requests_mock.post("https://api-tenant.example/public_api/v1/endpoints/get_endpoint/",
+                             json={"reply": {"total_count": 1, "endpoints": [{"endpoint_id": "e1"}]}})
+    assert x.endpoints("hostname", [f"h{i}" for i in range(150)]) == [{"endpoint_id": "e1"}] * 2 and eps.call_count == 2
+    assert eps.last_request.json()["request_data"]["filters"] == [{"field": "hostname", "operator": "in", "value": [f"h{i}" for i in range(100, 150)]}]

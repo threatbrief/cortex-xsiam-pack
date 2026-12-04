@@ -45,7 +45,7 @@ Le contenu Threat Brief contient partout des liens vers tlpclear.fr et vers les 
 | Clé | Où elle est stockée | Conseil |
 | --- | --- | --- |
 | `tbk_` (Threat Brief) | Hachée (SHA-256) sur tlpclear.fr ; en clair dans les trois instances qui appellent tlpclear.fr | Une clé par tenant ; une date d'expiration ; révoquez-la sur tlpclear.fr/account quand un tenant disparaît |
-| Clé Cortex XSIAM | L'instance du Detection Manager | Une clé et un rôle dédiés, limités aux règles de détection, aux BIOC, aux règles YARA, à la bibliothèque XQL, aux requêtes XQL et à la mise à jour des alertes si votre tenant le permet (sans les règles YARA dans le rôle, la synchronisation signale qu'elle les laisse de côté et fait le reste) ; une date d'expiration |
+| Clé Cortex XSIAM | L'instance du Detection Manager | Une clé et un rôle dédiés, limités aux règles de détection, aux BIOC, aux règles YARA, à la bibliothèque XQL, aux requêtes XQL et à la mise à jour des alertes si votre tenant le permet (sans les règles YARA dans le rôle, la synchronisation signale qu'elle les laisse de côté et fait le reste) ; ajoutez *Response > Action Center > View/Edit* seulement si des analystes lancent des scans YARA avec `threatbrief-yara-scan` ; une date d'expiration |
 
 Les identifiants des instances sont stockés par Cortex XSIAM comme ceux de toute intégration et ne sont pas réaffichés dans l'interface.
 

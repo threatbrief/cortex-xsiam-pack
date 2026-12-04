@@ -14,7 +14,7 @@ Threat Brief is a daily cyber threat intelligence edition published on [tlpclear
 | **TIM Feed** | Threat Brief indicators in the Threat Intel Management, scored from the analyst action and tagged `threatbrief:block`, `threatbrief:hunt` or `threatbrief:info` |
 | **Reputation** | `!ip`, `!domain`, `!url`, `!file`, `!email` and `!cve` answered from the local TIM, with the Threat Brief verdict and its source articles |
 | **Detection Manager** | Threat Brief correlation rules, XQL BIOCs and XQL library queries kept up to date, **always created disabled**; a daily sync, a weekly quality review and an hourly alert enrichment |
-| **Four dashboards** | SecOps, Exec, CTI and Agentic & Supply chain: 49 widgets, 46 of them with a drill-down to an XQL search or to the source article |
+| **Four dashboards** | SecOps, Exec, CTI and Agentic & Supply chain: 50 widgets, 47 of them with a drill-down to an XQL search or to the source article |
 
 Detection rules are experimental (Detection Rule License 1.1). Third-party rules keep their author and license. None of them is enabled without an analyst.
 

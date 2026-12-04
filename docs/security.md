@@ -44,7 +44,7 @@ Threat Brief content links to tlpclear.fr and to source articles everywhere. To 
 | Key | Where it is stored | Advice |
 | --- | --- | --- |
 | `tbk_` (Threat Brief) | Hashed (SHA-256) on tlpclear.fr; in clear in the three instances that call tlpclear.fr | One key per tenant; an expiry date; revoke it on tlpclear.fr/account when a tenant goes away |
-| Cortex XSIAM key | The Detection Manager instance | A dedicated key and role, limited to detection rules, BIOCs, YARA rules, the XQL library, XQL queries and alert updates if your tenant allows it (without YARA rules in the role, the sync reports that it leaves them aside and does the rest); an expiry date |
+| Cortex XSIAM key | The Detection Manager instance | A dedicated key and role, limited to detection rules, BIOCs, YARA rules, the XQL library, XQL queries and alert updates if your tenant allows it (without YARA rules in the role, the sync reports that it leaves them aside and does the rest); add *Response > Action Center > View/Edit* only if analysts start YARA scans with `threatbrief-yara-scan`; an expiry date |
 
 Instance credentials are stored by Cortex XSIAM like any integration credential and are not shown back in the UI.
 
